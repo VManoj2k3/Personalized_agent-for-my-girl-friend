@@ -11,6 +11,13 @@ import { budgetStatus } from "./budget";
 export const MODEL = "claude-opus-5-5";
 export const client = new Anthropic();
 
+/** One log line per AI call: tokens used, for cost tracking in server logs. */
+export function logUsage(label: string, u: { input_tokens: number; output_tokens: number; cache_read_input_tokens?: number | null; cache_creation_input_tokens?: number | null } | undefined, ms?: number) {
+  if (!u) return;
+  const cost = (u.input_tokens * 4 + (u.cache_creation_input_tokens ?? 0) * 5 + (u.cache_read_input_tokens ?? 0) * 0.4 + u.output_tokens * 20) / 1e6;
+  console.log(`[ai] ${label} in=${u.input_tokens} cache_r=${u.cache_read_input_tokens ?? 0} cache_w=${u.cache_creation_input_tokens ?? 0} out=${u.output_tokens} ~$${cost.toFixed(4)}${ms ? ` ${ms}ms` : ""}`);
+}
+
 // Server-side refusal fallback: if the main model declines, the API retries on a fallback model.
 export const FALLBACK = {
   betas: ["server-side-fallback-2026-07-01"],
@@ -45,10 +52,11 @@ function styleGuideBlock(): string {
 }
 
 /** System prompt blocks: persona (cached) + style guide (changes rarely). */
-export function systemBlocks(): Anthropic.Beta.BetaTextBlockParam[] {
+export function systemBlocks(cache = true): Anthropic.Beta.BetaTextBlockParam[] {
   return [
     { type: "text", text: PERSONA },
-    { type: "text", text: styleGuideBlock(), cache_control: { type: "ephemeral" } },
+    // One-shot tasks each use a different output schema, so a cache write there is never read back.
+    cache ? { type: "text", text: styleGuideBlock(), cache_control: { type: "ephemeral" } } : { type: "text", text: styleGuideBlock() },
   ];
 }
 
@@ -260,6 +268,7 @@ export async function chat(): Promise<ChatReply> {
   } as unknown as Anthropic.Beta.BetaMessageParam);
 
   const ctx: Ctx = { lastImage };
+  const t0 = Date.now();
   const final = await client.beta.messages.toolRunner({
     model: MODEL,
     max_tokens: 16000,
@@ -271,6 +280,7 @@ export async function chat(): Promise<ChatReply> {
     ...FALLBACK,
   });
 
+  logUsage("chat(final turn)", final.usage, Date.now() - t0);
   if (final.stop_reason === "refusal") return { text: "Hmm, I can't help with that one, bangaram 🙈 Ask me something else?" };
   const text = final.content
     .filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text")

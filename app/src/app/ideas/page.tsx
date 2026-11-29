@@ -31,7 +31,7 @@ export default function IdeasPage() {
       <h1 className="title">Content ideas</h1>
       <div className="card space-y-2">
         <input className="input" placeholder="How are you feeling today?" value={mood} onChange={(e) => setMood(e.target.value)} />
-        <button className="btn w-full" onClick={go} disabled={busy}>{busy ? "Checking what's trending… (about a minute)" : "Give me ideas 💡"}</button>
+        <button className="btn w-full" onClick={go} disabled={busy}>{busy ? "Brainstorming… (about 30 seconds)" : "Give me ideas 💡"}</button>
         {err && <p className="text-sm text-accent">{err}</p>}
       </div>
       {data && (

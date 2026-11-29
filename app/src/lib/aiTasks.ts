@@ -2,7 +2,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
-import { client, MODEL, FALLBACK, systemBlocks } from "./ai";
+import { client, MODEL, FALLBACK, systemBlocks, logUsage } from "./ai";
 import { readBase64 } from "./files";
 import { allPresets } from "./presets";
 import { db, today, setKV, getKV } from "./db";
@@ -15,11 +15,13 @@ async function structured<T extends z.ZodType>(schema: T, content: Anthropic.Bet
     model: MODEL,
     max_tokens: 32000,
     output_config: { effort, format: betaZodOutputFormat(schema) },
-    system: systemBlocks(),
+    system: systemBlocks(false),
     messages: [{ role: "user", content }],
     ...FALLBACK,
   });
+  const t0 = Date.now();
   const res = await stream.finalMessage();
+  logUsage("structured", res.usage, Date.now() - t0);
   if (res.stop_reason === "refusal") throw new Error("AI declined");
   const text = res.content.filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text").map((b) => b.text).join("");
   return schema.parse(JSON.parse(text));
@@ -103,8 +105,9 @@ ${REAL_THOUGHTS}`,
 
 // ---------- Wardrobe ----------
 export const ClothSchema = z.object({
+  is_clothing: z.boolean().describe("false if the photo does not show a clothing item, shoes, bag or accessory"),
   name: z.string().describe("short name e.g. 'beige linen shirt'"),
-  type: z.enum(["top", "bottom", "dress", "saree", "kurta", "outerwear", "shoes", "accessory", "gymwear"]),
+  type: z.enum(["top", "bottom", "dress", "saree", "kurta", "outerwear", "shoes", "bag", "accessory", "gymwear", "nightwear"]),
   colors: z.string(),
   style: z.enum(["casual", "ethnic", "party", "formal", "gym", "lounge"]),
   season: z.enum(["summer", "winter", "all"]),
@@ -113,20 +116,50 @@ export function tagCloth(file: string) {
   return structured(ClothSchema, [image(file), { type: "text", text: "Tag this clothing item from her wardrobe." }]);
 }
 
+/** Wardrobe items with wear stats from the outfit calendar. */
+export function wardrobeWithStats() {
+  return db
+    .prepare(
+      `SELECT w.id, w.name, w.type, w.colors, w.style, w.season, w.favorite, w.price,
+        (SELECT COUNT(*) FROM outfit_calendar c, json_each(c.item_ids) j WHERE c.worn=1 AND j.value=w.id) AS wear_count,
+        (SELECT MAX(c.date) FROM outfit_calendar c, json_each(c.item_ids) j WHERE c.worn=1 AND j.value=w.id) AS last_worn
+       FROM wardrobe w ORDER BY w.id DESC`,
+    )
+    .all() as { id: number; name: string; type: string; favorite: number; price: number | null; wear_count: number; last_worn: string | null }[];
+}
+
 export const OutfitSchema = z.object({
   outfits: z.array(z.object({ item_ids: z.array(z.number()), title: z.string(), why: z.string(), styling_tip: z.string() })),
   message: z.string().describe("short sweet note to her"),
 });
-export function suggestOutfit(occasion: string, mood: string) {
-  const items = db.prepare("SELECT id,name,type,colors,style,season FROM wardrobe").all();
-  const events = db.prepare("SELECT title,start,category FROM events WHERE substr(start,1,10) BETWEEN ? AND date(?, '+2 day') ORDER BY start").all(today(), today());
+export async function suggestOutfit(occasion: string, mood: string, date = today()) {
+  const { forecastFor } = await import("./weather");
+  const weather = await forecastFor(date).catch(() => null);
+  const items = wardrobeWithStats();
+  const events = db.prepare("SELECT title,start,category FROM events WHERE substr(start,1,10)=? ORDER BY start").all(date);
   return structured(OutfitSchema, [
     {
       type: "text",
-      text: `Today ${today()}, she is in Regensburg (consider the season/weather). Occasion: ${occasion || "check her calendar"}. Mood: ${mood || "unknown"}.
-Upcoming events: ${JSON.stringify(events)}
-Wardrobe (use only these ids): ${JSON.stringify(items)}
-Suggest up to 3 outfits, in the style guide's outfit aesthetic where possible.`,
+      text: `Outfit for ${date} in Regensburg. Weather: ${weather ? JSON.stringify(weather) : "unknown - assume the season"}.
+Occasion: ${occasion || "her calendar for that day"}. Mood: ${mood || "unknown"}.
+Her events that day: ${JSON.stringify(events)}
+Wardrobe (use ONLY these ids; prefer favorites and pieces not worn recently, avoid repeating what she wore in the last 3 days): ${JSON.stringify(items)}
+Suggest up to 3 complete outfits (top+bottom or dress/saree, plus outerwear if cold, shoes and a bag/accessory if available), weather-appropriate, in the style guide's aesthetic.`,
+    },
+  ]);
+}
+
+export const GapsSchema = z.object({
+  summary: z.string(),
+  missing_pieces: z.array(z.object({ item: z.string(), why: z.string(), new_outfits: z.number().describe("how many new outfits it unlocks"), approx_eur: z.number(), where: z.string() })),
+  underused: z.array(z.string()).describe("items she owns but rarely wears, with how to style them"),
+});
+export function wardrobeGaps() {
+  return structured(GapsSchema, [
+    {
+      type: "text",
+      text: `Analyse Varsha's wardrobe for gaps. Items with wear stats: ${JSON.stringify(wardrobeWithStats())}
+She lives in Regensburg (cold winters), is a student on a budget, likes her inspiration's aesthetic. Suggest up to 6 versatile, affordable pieces (H&M, Zara, Primark, C&A, Zalando, Vinted second-hand) that unlock the most new outfits, and how to wear underused pieces.`,
     },
   ]);
 }
@@ -137,7 +170,7 @@ async function researchTrends(): Promise<string> {
     model: MODEL,
     max_tokens: 16000,
     output_config: { effort: "low" },
-    tools: [{ type: "web_search_20260209", name: "web_search", max_uses: 4 }],
+    tools: [{ type: "web_search_20260209", name: "web_search", max_uses: 8 }],
     messages: [
       {
         role: "user",
@@ -150,34 +183,43 @@ async function researchTrends(): Promise<string> {
   return final.content.filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text").map((b) => b.text).join("\n");
 }
 
+/** Trend research is slow (web search): done once per day (also by the morning job) and reused. */
+export async function warmTrends(): Promise<string> {
+  const key = `trends:${today()}`;
+  const cached = getKV<string>(key, "");
+  if (cached) return cached;
+  try {
+    const t = await researchTrends();
+    setKV(key, t);
+    return t;
+  } catch (e) {
+    console.error("trend research failed", e);
+    return "";
+  }
+}
+
 export const IdeasSchema = z.object({
   story_today: z.array(z.object({ idea: z.string(), how: z.string(), text_overlay: z.string() })),
   posts_this_week: z.array(z.object({ day: z.string(), concept: z.string(), shot_list: z.string(), caption: z.string() })),
   reels: z.array(z.object({ hook: z.string(), concept: z.string(), script: z.string().describe("~1 minute 'real thoughts' voiceover script with shot list"), audio_style: z.string(), why_it_reaches: z.string() })),
   trend_notes: z.array(z.string()).describe("what's trending right now that these ideas use"),
 });
-export async function ideas(mood?: string) {
+export async function ideas(mood?: string): Promise<z.infer<typeof IdeasSchema>> {
   const events = db.prepare("SELECT title,start,category FROM events WHERE substr(start,1,10) BETWEEN ? AND date(?, '+7 day') ORDER BY start").all(today(), today());
-  let trends = "";
-  try {
-    trends = await researchTrends();
-  } catch (e) {
-    console.error("trend research failed", e);
-  }
-  return structured(
-    IdeasSchema,
-    [
-      {
-        type: "text",
-        text: `Date: ${today()}. Mood: ${mood || "not said"}. Her week: ${JSON.stringify(events)}.
+  const trends = await warmTrends();
+  const context = `Date: ${today()}. Mood: ${mood || "not said"}. Her week: ${JSON.stringify(events)}.
 Current trends (from web research): ${trends || "unavailable"}
-Give 3 story ideas for today, a post plan for the next 7 days (3-4 posts), and 3 reel ideas using these trends, in her inspiration's style, adapted to her life (OTH student in Regensburg, Telugu girl from Tirupati abroad, Luna the cat, McFit, skincare, outfits, part-time job). Include at least one '1 minute real thoughts' reel. Realistic for a busy master's student.
+Her life: OTH student in Regensburg, Telugu girl from Tirupati living abroad, Luna the cat, McFit, skincare, outfits, part-time job. Realistic for a busy master's student, in her inspiration's style.
 ${langInstruction()}
-${REAL_THOUGHTS}`,
-      },
-    ],
-    "medium",
-  );
+${REAL_THOUGHTS}`;
+  const S = IdeasSchema.shape;
+  // Three smaller requests in parallel are much faster than one long answer.
+  const [stories, posts, reels] = await Promise.all([
+    structured(z.object({ story_today: S.story_today }), [{ type: "text", text: `${context}\nGive 3 story ideas for today.` }]),
+    structured(z.object({ posts_this_week: S.posts_this_week }), [{ type: "text", text: `${context}\nGive a post plan for the next 7 days: 3-4 posts.` }]),
+    structured(z.object({ reels: S.reels, trend_notes: S.trend_notes }), [{ type: "text", text: `${context}\nGive 3 reel ideas built on these trends, including at least one '1 minute real thoughts' reel, plus the trend notes you used.` }]),
+  ]);
+  return { ...stories, ...posts, ...reels };
 }
 
 // ---------- Photo dump -> post plan ----------
@@ -252,6 +294,7 @@ export async function shortlist(files: string[], keep = 30): Promise<{ index: nu
 
 // ---------- Skincare products ----------
 export const ProductSchema = z.object({
+  is_product: z.boolean().describe("false if the photo does not show a skincare/beauty product"),
   name: z.string(),
   type: z.enum(["cleanser", "toner", "serum", "moisturizer", "sunscreen", "mask", "exfoliant", "retinoid", "eye", "lip", "tool", "makeup", "other"]),
   actives: z.string().describe("key actives, e.g. niacinamide 10%, or empty"),
@@ -283,23 +326,46 @@ export async function weekPlan(weekStart: string) {
   const prefs = getKV<Record<string, string>>("routine_prefs", {});
   const products = db.prepare("SELECT name,type,actives,use_when FROM products").all();
   const lastPen = db.prepare("SELECT date FROM skincare WHERE treatment='dr_pen' ORDER BY date DESC LIMIT 1").get();
-  return structured(
-    WeekPlanSchema,
-    [
-      {
-        type: "text",
-        text: `Make Varsha's schedule for ${weekStart} to ${weekEnd} (Europe/Berlin), every day from wake-up to sleep.
-Fixed commitments (classes, exams, work shifts - work is busy time, no content during work): ${JSON.stringify(events)}
-Her preferences: ${JSON.stringify(prefs)}
-Her skincare products: ${JSON.stringify(products)} (build AM/PM routines only from these, plus SPF; if none, suggest basics). Last Dr. Pen session: ${JSON.stringify(lastPen)}; interval ~${SKIN_INTERVAL_DAYS} days - no actives 48h after a session.
-Include each day: wake time; AM skincare; breakfast idea (quick, protein-rich, student budget, Indian + German supermarket options) with a story idea; commute; classes with a "what to post from uni" idea; work shifts as busy blocks; "on the way home" post idea; McFit 3-4x/week or walks; dinner; PM skincare; 5-min face care (posture check, chin tucks, gentle jaw/neck stretches, lymphatic face massage or gua sha) at a sensible time; wind-down and sleep 7.5-8h.
-She feels a bit insecure about gaining weight and a light double chin: be kind and practical (protein, veggies, less late salty food, water, walking, strength training, sleep, posture, flattering camera angles). Never shame; frame it as glow, energy and confidence.
-Leave realistic gaps; don't over-schedule. Weekends lighter, with one outing idea in Regensburg.
+  const dates = Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(weekStart);
+    d.setDate(d.getDate() + i);
+    return d.toISOString().slice(0, 10);
+  });
+  const weekday = (d: string) => new Date(d).toLocaleDateString("en-GB", { weekday: "long" });
+  // Decide gym days up front so the 7 parallel day plans agree with each other.
+  const gymDays = prefs.gym_days || "Monday, Wednesday, Friday and Saturday (evening or after class)";
+  const context = `Varsha's week ${weekStart} to ${weekEnd} (Europe/Berlin).
+Fixed commitments this week (classes, exams, work shifts - work is busy time, no content during work): ${JSON.stringify(events)}
+Her preferences: ${JSON.stringify(prefs)}. Gym days this week: ${gymDays}.
+Her skincare products: ${JSON.stringify(products)} (AM/PM routines only from these plus SPF; if none, suggest basics). Last Dr. Pen session: ${JSON.stringify(lastPen)}; interval ~${SKIN_INTERVAL_DAYS} days - no actives 48h after a session.
+She feels a bit insecure about gaining weight and a light double chin: be kind and practical (protein, veggies, less late salty food, water, walking, strength training, sleep, posture, flattering camera angles). Never shame; frame it as glow, energy and confidence.`;
+
+  const DaySchema = z.object({ headline: z.string(), slots: z.array(SlotSchema), ingredients: z.array(z.string()).describe("2-4 main groceries for this day's meals, short generic names like 'eggs', 'oats', 'spinach'") });
+  const TipsSchema = z.object({ weekly_tips: z.array(z.string()) });
+
+  // Plan the 7 days in parallel (much faster than one long answer), plus weekly tips.
+  const [days, tips] = await Promise.all([
+    Promise.all(
+      dates.map((date) =>
+        structured(DaySchema, [
+          {
+            type: "text",
+            text: `${context}
+Plan ONLY ${weekday(date)} ${date}, from wake-up to sleep. Include: wake time; AM skincare; breakfast idea (quick, protein-rich, student budget, Indian + German supermarket options) with a story idea; commute; that day's classes with a "what to post from uni" idea; that day's work shifts as busy blocks; an "on the way home" post idea; gym if it's a gym day, otherwise a walk; dinner; PM skincare; 5-min face care (posture check, chin tucks, gentle jaw/neck stretches, lymphatic face massage or gua sha); wind-down and 7.5-8h sleep. Leave realistic gaps. ${["Saturday", "Sunday"].includes(weekday(date)) ? "Weekend: lighter, with one outing idea in Regensburg." : ""}
 ${langInstruction().replace("captions, thoughts, overlay text and reel scripts", "content_idea captions")} Keep titles/details in simple English.`,
-      },
-    ],
-    "medium",
-  );
+          },
+        ]),
+      ),
+    ),
+    structured(TipsSchema, [{ type: "text", text: `${context}\nGive 4-6 short, kind, practical tips for this week (glow, energy, content consistency, sleep).` }]),
+  ]);
+
+  const grocery = [...new Map(days.flatMap((d) => d.ingredients).map((g) => [g.toLowerCase().trim(), g.trim()])).values()];
+  return {
+    days: days.map((d, i) => ({ date: dates[i], headline: d.headline, slots: d.slots })),
+    weekly_tips: tips.weekly_tips,
+    grocery_list: grocery,
+  } satisfies z.infer<typeof WeekPlanSchema>;
 }
 
 // ---------- Room & setup ----------
@@ -315,7 +381,7 @@ export async function roomAdvice() {
   const content: Anthropic.Beta.BetaContentBlockParam[] = [];
   photos.forEach((p, i) => content.push({ type: "text", text: `Room photo ${i + 1}:` }, image(p.file)));
   content.push({ type: "text", text: "Her student room/flat in Regensburg. Give specific cleaning, decluttering and rearranging steps per photo, cheap decor additions (IKEA/Action/TEDi/Amazon.de prices), the best photo corner for aesthetic Instagram content, where to put lights, and posing tips for flattering photos at home." });
-  return structured(RoomSchema, content, "medium");
+  return structured(RoomSchema, content, "low");
 }
 
 export const GearSchema = z.object({

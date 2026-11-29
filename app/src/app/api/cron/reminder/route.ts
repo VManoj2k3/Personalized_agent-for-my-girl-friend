@@ -3,7 +3,7 @@ import { db, today, getKV } from "@/lib/db";
 import { notifyAll } from "@/lib/push";
 import { igConfigured, liveStories } from "@/lib/instagram";
 import { budgetStatus, SKIN_INTERVAL_DAYS } from "@/lib/budget";
-import { flirtyLine } from "@/lib/aiTasks";
+import { flirtyLine, warmTrends } from "@/lib/aiTasks";
 
 // Two daily jobs, call from any free cron service:
 //   08:30 Berlin  GET /api/cron/reminder?key=CRON_SECRET&job=morning   (deadlines, skincare, budget, date countdown)
@@ -66,6 +66,9 @@ async function morning() {
     if (days === 0) notes.push({ title: "Date day 💕", body: `It's today! ${nd.plan ?? ""}`.trim(), url: "/" });
     else if (days === 1) notes.push({ title: "Tomorrow 💕", body: "Your date is tomorrow - outfit check?", url: "/wardrobe" });
   }
+
+  // Pre-fetch today's trends so the Ideas page is fast all day (runs in the background).
+  void warmTrends();
 
   // Flirty good-morning message, written fresh every day.
   const todays = db.prepare("SELECT title,start FROM events WHERE substr(start,1,10)=? ORDER BY start").all(t);

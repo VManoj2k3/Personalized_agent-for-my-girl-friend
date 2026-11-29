@@ -51,3 +51,10 @@ export function editPhoto(file: string, instruction: string) {
     [file],
   );
 }
+
+export function removeBackground(file: string) {
+  return generateImage(
+    "Product photo: cut out ONLY the clothing item / shoes / accessory from this photo and place it centred on a plain pure white background, flat-lay or ghost-mannequin style, no person, no hanger, no shadows, true colours and texture, sharp.",
+    [file],
+  );
+}

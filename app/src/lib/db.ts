@@ -93,7 +93,27 @@ function open() {
       endpoint TEXT PRIMARY KEY,
       json TEXT NOT NULL
     );
+    CREATE TABLE IF NOT EXISTS outfits (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      item_ids TEXT NOT NULL,       -- JSON array of wardrobe ids
+      occasion TEXT,
+      created_at TEXT DEFAULT (datetime('now'))
+    );
+    CREATE TABLE IF NOT EXISTS outfit_calendar (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      date TEXT NOT NULL,           -- YYYY-MM-DD
+      item_ids TEXT NOT NULL,       -- JSON array
+      outfit_id INTEGER,
+      note TEXT,
+      worn INTEGER NOT NULL DEFAULT 0 -- 0 = planned, 1 = worn
+    );
   `);
+  // Additive migrations for the wardrobe (safe to re-run).
+  const cols = new Set((db.prepare("PRAGMA table_info(wardrobe)").all() as { name: string }[]).map((c) => c.name));
+  for (const [c, def] of [["cutout", "TEXT"], ["favorite", "INTEGER DEFAULT 0"], ["price", "REAL"], ["brand", "TEXT"], ["notes", "TEXT"]] as const) {
+    if (!cols.has(c)) db.exec(`ALTER TABLE wardrobe ADD COLUMN ${c} ${def}`);
+  }
   return db;
 }
 
