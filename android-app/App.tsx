@@ -5,15 +5,18 @@ import { WebView, type WebViewMessageEvent, type WebViewNavigation } from "react
 import { APP_URL } from "./config";
 import type { Asset } from "expo-media-library/legacy";
 import { ensurePermission, findRecentPhotos, saveToGallery, toDataUri } from "./gallery";
+import { getPushToken, onNotificationTap } from "./push";
 
 // The whole app is the web app; this shell adds one native power: reading her gallery directly.
 // Web page -> native:  window.ReactNativeWebView.postMessage(JSON.stringify({ type: "scanGallery", days: 7 }))
 //                      window.ReactNativeWebView.postMessage(JSON.stringify({ type: "saveImage", dataUri }))
 //                      { type: "scanThumbs", days, max }  -> small previews of many photos, for AI shortlisting
 //                      { type: "getPhotos", ids }         -> full-quality versions of the chosen ones
+//                      { type: "getPushToken" }           -> this phone's push token, for native notifications
 // Native -> web page:  window.__nativePhoto(dataUri, index, total), window.__nativePhotosDone(count),
 //                      window.__nativeSaved(), window.__nativeError(msg),
-//                      window.__nativeThumb(dataUri, id, index, total), window.__nativeThumbsDone(count)
+//                      window.__nativeThumb(dataUri, id, index, total), window.__nativeThumbsDone(count),
+//                      window.__nativePushToken(token)
 // react-native-webview 14.0.1's prop types collapse to `never` under React Native 0.88's types
 // (type-level mismatch only; the props below are the library's documented ones).
 const WV = WebView as unknown as ComponentType<Record<string, unknown> & { ref?: Ref<WebView> }>;
@@ -23,6 +26,16 @@ export default function App() {
   const canGoBack = useRef(false);
   const [status, setStatus] = useState("");
   const scanned = useRef(new Map<string, Asset>()); // assets from the last thumbnail scan, by id
+  const [startUrl] = useState(APP_URL);
+
+  // Tapping a notification opens its page (e.g. /story) inside the app.
+  useEffect(
+    () =>
+      onNotificationTap((path) => {
+        web.current?.injectJavaScript(`window.location.href = ${JSON.stringify(path)}; true;`);
+      }),
+    [],
+  );
 
   useEffect(() => {
     const sub = BackHandler.addEventListener("hardwareBackPress", () => {
@@ -114,6 +127,11 @@ export default function App() {
       if (msg?.type === "scanGallery") scan(Math.min(365, Math.max(1, Number(msg.days) || 7)));
       if (msg?.type === "scanThumbs") scanThumbs(Math.min(3650, Math.max(1, Number(msg.days) || 30)), Math.min(300, Math.max(1, Number(msg.max) || 300)));
       if (msg?.type === "getPhotos" && Array.isArray(msg.ids)) getPhotos(msg.ids.slice(0, 30).map(String));
+      if (msg?.type === "getPushToken") {
+        getPushToken()
+          .then((t) => call("__nativePushToken", t))
+          .catch((err: Error) => call("__nativeError", err.message));
+      }
       if (msg?.type === "saveImage" && typeof msg.dataUri === "string") {
         saveToGallery(msg.dataUri)
           .then(() => call("__nativeSaved"))
@@ -129,7 +147,7 @@ export default function App() {
       <StatusBar style="dark" />
       <WV
         ref={web}
-        source={{ uri: APP_URL }}
+        source={{ uri: startUrl }}
         style={styles.root}
         onMessage={onMessage}
         onNavigationStateChange={(s: WebViewNavigation) => (canGoBack.current = s.canGoBack)}

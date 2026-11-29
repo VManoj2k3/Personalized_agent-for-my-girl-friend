@@ -26,6 +26,13 @@
             "photo"
           ]
         }
+      ],
+      [
+        "expo-notifications",
+        {
+          "color": "#6b8f71",
+          "defaultChannel": "default"
+        }
       ]
     ]
   }

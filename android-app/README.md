@@ -21,7 +21,24 @@ A small native Android shell around the web app (`../app`). It shows the full we
 
 No Google Play account needed (that would be $25 once, only if you want it in the Play Store).
 
-## Notes
+## Native notifications (one-time setup, free)
 
-- Notifications: web push does not work inside an Android WebView. Keep her notifications on by also installing the website from Chrome (⋮ → Install app → Settings → Turn on notifications), or add native notifications later.
+The app gets the same reminders as the website (08:30 good morning, deadlines, skincare, budget, dates, 19:00 story nudge) as **native Android notifications**, via Expo's free push service and Google's Firebase. Tapping one opens the right screen.
+
+1. **Link the app to EAS** (adds a project id to `app.json`):
+   ```bash
+   npx eas-cli@latest init
+   ```
+2. **Firebase project:** at https://console.firebase.google.com create a project (free) → *Add app → Android* → package name `com.varsha.studio` → download **google-services.json** into this folder.
+3. In `app.json`, under `"android"`, add: `"googleServicesFile": "./google-services.json"`
+4. **Give Expo permission to send:** Firebase → Project settings → *Service accounts* → *Generate new private key* (keep this JSON private, never commit it). Then:
+   ```bash
+   npx eas-cli@latest credentials
+   ```
+   Android → production → Google Service Account → *Manage your Google Service Account Key for Push Notifications (FCM V1)* → upload that JSON.
+5. Build the APK again (see above) and install it. On first open she taps **Allow** for notifications; the app registers itself. In Settings, **Send a test** checks it works.
+
+Notes:
+- Push does not work in Expo Go; it needs the built APK.
+- She doesn't need the Chrome-installed web app anymore for notifications.
 - Untested on a real device so far: the code typechecks, passes lint and `expo-doctor`, and the web side of the bridge was tested with a simulated shell.

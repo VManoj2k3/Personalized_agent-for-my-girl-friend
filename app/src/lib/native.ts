@@ -79,3 +79,22 @@ export function getPhotos(ids: string[], cb: { progress: (got: number, total: nu
   win.__nativeError = cb.error;
   win.ReactNativeWebView.postMessage(JSON.stringify({ type: "getPhotos", ids }));
 }
+
+/** Ask the Android app for this phone's push token (it shows the permission prompt the first time). */
+export function getNativePushToken(): Promise<string> {
+  const win = w() as (W & { __nativePushToken?: (t: string) => void }) | undefined;
+  if (!win?.ReactNativeWebView) return Promise.reject(new Error("not in app"));
+  return new Promise((resolve, reject) => {
+    win.__nativePushToken = resolve;
+    win.__nativeError = (m) => reject(new Error(m));
+    win.ReactNativeWebView!.postMessage(JSON.stringify({ type: "getPushToken" }));
+  });
+}
+
+/** Register the Android app for native notifications (safe to call on every launch). */
+export async function registerNativePush(): Promise<string> {
+  const token = await getNativePushToken();
+  const r = await fetch("/api/push", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ expo: token }) });
+  if (!r.ok) throw new Error("Couldn't save the notification token");
+  return token;
+}

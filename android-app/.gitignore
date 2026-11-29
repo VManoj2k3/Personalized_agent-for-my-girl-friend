@@ -39,3 +39,7 @@ yarn-error.*
 # generated native folders
 /ios
 /android
+
+# Firebase service-account keys must never be committed (google-services.json itself is safe)
+*service-account*.json
+*-firebase-adminsdk-*.json

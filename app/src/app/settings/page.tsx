@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { THEMES } from "@/lib/themes";
+import { isNativeApp, registerNativePush } from "@/lib/native";
 
 type Ig = { connected: boolean; error?: string; profile?: { username: string; followers_count: number; follows_count: number; media_count: number } };
 
@@ -29,6 +30,15 @@ export default function Settings() {
   }
 
   async function enablePush() {
+    // Inside the Android app: native notifications.
+    if (isNativeApp()) {
+      try {
+        await registerNativePush();
+        return setPush("Reminders on 💌 (Android app)");
+      } catch (e) {
+        return setPush((e as Error).message);
+      }
+    }
     const { key } = await (await fetch("/api/push")).json();
     if (!key) return setPush("Push keys not configured on the server yet.");
     if (!("serviceWorker" in navigator) || !("PushManager" in window)) return setPush("On iPhone: first tap Share → Add to Home Screen, then open the app from the home screen.");
@@ -71,9 +81,12 @@ export default function Settings() {
         ))}
       </div>
       <div className="card space-y-2">
-        <b>Story reminders</b>
-        <p className="text-sm text-muted">Get a nudge in the evening if you haven&apos;t posted a story.</p>
-        <button className="btn" onClick={enablePush}>Turn on notifications</button>
+        <b>Notifications</b>
+        <p className="text-sm text-muted">Good-morning message, story reminder, deadlines, skincare, budget and special dates.</p>
+        <div className="flex flex-wrap gap-2">
+          <button className="btn" onClick={enablePush}>Turn on notifications</button>
+          <button className="btn-ghost" onClick={async () => { const j = await (await fetch("/api/push", { method: "PUT" })).json(); setPush(j.sent ? `Test sent to ${j.sent} device(s) 💌` : "No device received it - turn notifications on first."); }}>Send a test</button>
+        </div>
         {push && <p className="text-sm">{push}</p>}
       </div>
       <div className="card space-y-2 text-sm">
