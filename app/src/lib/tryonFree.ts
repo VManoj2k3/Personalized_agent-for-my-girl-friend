@@ -54,7 +54,9 @@ async function fashn(person: string, g: Garment): Promise<string> {
         num_timesteps: 30,
         guidance_scale: 1.5,
         seed: 42,
-        segmentation_free: true,
+        // Masked mode erases the old garment area first (needed for dresses over skirts, skirt -> pants).
+        // Maskless mode keeps more of her look and already worked well for tops.
+        segmentation_free: g.kind === "upper",
       });
       return await saveResult(r.data);
     } catch (e) {
