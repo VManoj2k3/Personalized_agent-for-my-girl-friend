@@ -3,7 +3,7 @@ import { db } from "./db";
 import { saveUpload } from "./files";
 
 /** Shared handlers for simple "upload an image into table X" collections. */
-export function imageCollection(table: "my_photos" | "style_refs" | "memories" | "planned_posts", extra: (form: FormData) => Record<string, string | number | null> = () => ({})) {
+export function imageCollection(table: "my_photos" | "style_refs" | "memories" | "planned_posts" | "room_photos", extra: (form: FormData) => Record<string, string | number | null> = () => ({})) {
   return {
     async GET() {
       return NextResponse.json(db.prepare(`SELECT * FROM ${table} ORDER BY id DESC`).all());

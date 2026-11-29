@@ -15,8 +15,21 @@ export default function Wellness() {
   const [w, setW] = useState<W>();
   const [gym, setGym] = useState({ type: "strength", minutes: "" });
   const [skin, setSkin] = useState({ treatment: "dr_pen", needle_mm: "", notes: "" });
+  const [products, setProducts] = useState<{ id: number; file: string; name: string; type: string; use_when: string }[]>([]);
   const load = () => fetch("/api/wellness").then((r) => r.json()).then(setW);
-  useEffect(() => { load(); }, []);
+  const loadProducts = () => fetch("/api/products").then((r) => r.json()).then(setProducts);
+  useEffect(() => { load(); loadProducts(); }, []);
+  const [adding, setAdding] = useState(0);
+  async function addProducts(files: FileList) {
+    setAdding(files.length);
+    for (const f of Array.from(files)) {
+      const fd = new FormData();
+      fd.append("image", f);
+      await fetch("/api/products", { method: "POST", body: fd });
+      setAdding((n) => n - 1);
+      loadProducts();
+    }
+  }
   const post = async (body: object) => { await fetch("/api/wellness", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) }); load(); };
 
   return (
@@ -52,7 +65,25 @@ export default function Wellness() {
         ))}
         <p className="text-xs text-muted">After microneedling: no retinol/acids for 2–3 days, gentle cleanser, SPF 50. Anything unusual → dermatologist.</p>
       </div>
-      <Link href="/chat" className="text-sm text-accent">Ask me for a weekly gym plan around your timetable →</Link>
+      <div className="card space-y-2">
+        <b>My skincare shelf 🧴</b>
+        <p className="text-xs text-muted">Snap each product. I build your AM/PM routine from them (in My week) and use them in “my daily care” story ideas.</p>
+        <div className="grid grid-cols-4 gap-2">
+          {products.map((p) => (
+            <div key={p.id} className="relative">
+              <img src={`/api/files/${p.file}`} alt="" className="aspect-square w-full rounded-lg object-cover" />
+              <p className="truncate text-[10px]">{p.name}</p>
+              <p className="text-[10px] text-muted">{p.type} · {p.use_when}</p>
+              <button className="absolute right-0.5 top-0.5 rounded-full bg-black/50 px-1 text-[10px] text-white" onClick={async () => { await fetch(`/api/products?id=${p.id}`, { method: "DELETE" }); loadProducts(); }}>✕</button>
+            </div>
+          ))}
+          <label className="flex aspect-square cursor-pointer items-center justify-center rounded-lg border border-dashed border-line text-2xl text-muted">＋
+            <input type="file" accept="image/*" multiple className="hidden" onChange={(e) => e.target.files && addProducts(e.target.files)} />
+          </label>
+        </div>
+        {adding > 0 && <p className="text-xs text-muted animate-pulse">Reading {adding} product(s)…</p>}
+      </div>
+      <Link href="/week" className="text-sm text-accent">See your full week plan (skincare, face care, gym, meals) →</Link>
     </div>
   );
 }

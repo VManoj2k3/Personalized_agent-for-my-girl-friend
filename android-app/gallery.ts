@@ -16,12 +16,12 @@ const looksLikeScreenshot = (a: MediaLibrary.Asset, screenshotAlbumId?: string) 
   (screenshotAlbumId && a.albumId === screenshotAlbumId) || /screenshot|screen_shot|scrn/i.test(a.filename);
 
 /** Newest-first photos from the last `days` days, skipping screenshots and tiny images. */
-export async function findRecentPhotos(days: number): Promise<MediaLibrary.Asset[]> {
+export async function findRecentPhotos(days: number, max = MAX_PHOTOS): Promise<MediaLibrary.Asset[]> {
   const screenshots = await MediaLibrary.getAlbumAsync("Screenshots").catch(() => null);
   const createdAfter = Date.now() - days * 24 * 60 * 60 * 1000;
   const picked: MediaLibrary.Asset[] = [];
   let after: string | undefined;
-  for (let page = 0; page < 20 && picked.length < MAX_PHOTOS; page++) {
+  for (let page = 0; page < 40 && picked.length < max; page++) {
     const res = await MediaLibrary.getAssetsAsync({
       first: 100,
       after,
@@ -30,7 +30,7 @@ export async function findRecentPhotos(days: number): Promise<MediaLibrary.Asset
       createdAfter,
     });
     for (const a of res.assets) {
-      if (picked.length >= MAX_PHOTOS) break;
+      if (picked.length >= max) break;
       if (looksLikeScreenshot(a, screenshots?.id)) continue;
       if (Math.min(a.width, a.height) < MIN_SIDE) continue;
       picked.push(a);
@@ -42,7 +42,7 @@ export async function findRecentPhotos(days: number): Promise<MediaLibrary.Asset
 }
 
 /** Resized JPEG as a data: URI, ready to hand to the web app. */
-export async function toDataUri(asset: MediaLibrary.Asset): Promise<string> {
+export async function toDataUri(asset: MediaLibrary.Asset, maxSide = MAX_SIDE, compress = 0.85): Promise<string> {
   let uri = asset.uri;
   if (!uri.startsWith("file://")) {
     const info = await MediaLibrary.getAssetInfoAsync(asset);
@@ -50,11 +50,11 @@ export async function toDataUri(asset: MediaLibrary.Asset): Promise<string> {
   }
   const landscape = asset.width >= asset.height;
   const ctx = ImageManipulator.manipulate(uri);
-  if (Math.max(asset.width, asset.height) > MAX_SIDE) {
-    ctx.resize(landscape ? { width: MAX_SIDE, height: null } : { width: null, height: MAX_SIDE });
+  if (Math.max(asset.width, asset.height) > maxSide) {
+    ctx.resize(landscape ? { width: maxSide, height: null } : { width: null, height: maxSide });
   }
   const img = await ctx.renderAsync();
-  const out = await img.saveAsync({ format: SaveFormat.JPEG, compress: 0.85, base64: true });
+  const out = await img.saveAsync({ format: SaveFormat.JPEG, compress, base64: true });
   return `data:image/jpeg;base64,${out.base64}`;
 }
 

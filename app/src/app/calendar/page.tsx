@@ -47,7 +47,7 @@ export default function Calendar() {
           <button className="btn-ghost" onClick={() => shift(1)}>›</button>
         </div>
       </div>
-      <p className="text-xs text-muted">Tip: just tell the chat “add gym Tuesday 7pm” 💪</p>
+      <p className="text-xs text-muted">Add classes, exams and work shifts here (or tell the chat “shift Tue 14-20”), then <a href="/week" className="underline">plan my week ✨</a></p>
       {days.map((d) => {
         const list = events.filter((e) => e.start.slice(0, 10) === ymd(d));
         const isToday = ymd(d) === ymd(new Date());

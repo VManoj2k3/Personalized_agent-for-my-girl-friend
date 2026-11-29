@@ -83,6 +83,12 @@ function open() {
       file TEXT NOT NULL,
       position INTEGER NOT NULL DEFAULT 0
     );
+    CREATE TABLE IF NOT EXISTS products (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      file TEXT NOT NULL,
+      name TEXT, type TEXT, actives TEXT, use_when TEXT
+    );
+    CREATE TABLE IF NOT EXISTS room_photos (id INTEGER PRIMARY KEY AUTOINCREMENT, file TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS push_subs (
       endpoint TEXT PRIMARY KEY,
       json TEXT NOT NULL

@@ -5,6 +5,8 @@ const ITEMS = [
   { href: "/dump", icon: "🗂️", title: "Photo dump → posts", sub: "Select lots of photos, get ready-made posts" },
   { href: "/ideas", icon: "💡", title: "Ideas", sub: "Stories today, posts this week, trending reels" },
   { href: "/grid", icon: "🔲", title: "Grid preview", sub: "Plan your feed + best time to post" },
+  { href: "/week", icon: "🗓️", title: "My week", sub: "Daily schedule: wake-up to sleep, posts, skincare" },
+  { href: "/setup", icon: "💡", title: "Room & photo setup", sub: "Room glow-up, budget light + tripod" },
   { href: "/wardrobe", icon: "👗", title: "Wardrobe", sub: "What should I wear? Try it on" },
   { href: "/expenses", icon: "💶", title: "Expenses", sub: "Spending & budgets" },
   { href: "/wellness", icon: "🏋️‍♀️", title: "Gym & Glow", sub: "McFit tracker, Dr. Pen log" },

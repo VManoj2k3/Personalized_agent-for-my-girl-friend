@@ -45,3 +45,37 @@ export function saveToGalleryNative(dataUri: string): Promise<void> {
     win.ReactNativeWebView!.postMessage(JSON.stringify({ type: "saveImage", dataUri }));
   });
 }
+
+/** Ask the native app for small previews of up to `max` photos from the last `days` days. */
+export function scanThumbs(days: number, max: number, cb: { progress: (got: number, total: number) => void; done: (thumbs: { id: string; file: File }[]) => void; error: (msg: string) => void }) {
+  const win = w() as (W & { __nativeThumb?: (d: string, id: string, i: number, t: number) => void; __nativeThumbsDone?: () => void }) | undefined;
+  if (!win?.ReactNativeWebView) return cb.error("Only available in the Varsha Android app");
+  const thumbs: { id: string; file: File }[] = [];
+  const pending: Promise<void>[] = [];
+  win.__nativeThumb = (dataUri, id, i, total) => {
+    pending.push(dataUriToFile(dataUri, i).then((file) => { thumbs[i] = { id, file }; cb.progress(thumbs.filter(Boolean).length, total); }));
+  };
+  win.__nativeThumbsDone = async () => {
+    await Promise.all(pending);
+    cb.done(thumbs.filter(Boolean));
+  };
+  win.__nativeError = cb.error;
+  win.ReactNativeWebView.postMessage(JSON.stringify({ type: "scanThumbs", days, max }));
+}
+
+/** Full-quality versions of chosen photos (ids from scanThumbs). */
+export function getPhotos(ids: string[], cb: { progress: (got: number, total: number) => void; done: (files: File[]) => void; error: (msg: string) => void }) {
+  const win = w();
+  if (!win?.ReactNativeWebView) return cb.error("Only available in the Varsha Android app");
+  const files: File[] = [];
+  const pending: Promise<void>[] = [];
+  win.__nativePhoto = (dataUri, i, total) => {
+    pending.push(dataUriToFile(dataUri, i).then((f) => { files[i] = f; cb.progress(files.filter(Boolean).length, total); }));
+  };
+  win.__nativePhotosDone = async () => {
+    await Promise.all(pending);
+    cb.done(files.filter(Boolean));
+  };
+  win.__nativeError = cb.error;
+  win.ReactNativeWebView.postMessage(JSON.stringify({ type: "getPhotos", ids }));
+}

@@ -160,6 +160,17 @@ function makeTools(ctx: Ctx) {
         }),
     }),
     betaZodTool({
+      name: "get_week_plan",
+      description: "Her generated weekly schedule (wake-up to sleep, meals, skincare, content ideas). Use when she asks what to do today/tomorrow.",
+      inputSchema: z.object({ date: z.string().describe("any YYYY-MM-DD in the week") }),
+      run: async ({ date }) => {
+        const d = new Date(date);
+        d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+        const plan = getKV<{ days: { date: string }[] } | null>(`week_plan:${d.toISOString().slice(0, 10)}`, null);
+        return plan ? JSON.stringify(plan.days.find((x) => x.date === date) ?? plan) : "No plan made for that week yet - suggest she taps 'Plan my week' in the Plan tab.";
+      },
+    }),
+    betaZodTool({
       name: "set_next_date",
       description: `Save the date/time of her next date with ${boyfriend} (shows a countdown on her home screen).`,
       inputSchema: z.object({ when: z.string().describe("YYYY-MM-DDTHH:mm"), plan: z.string().optional() }),

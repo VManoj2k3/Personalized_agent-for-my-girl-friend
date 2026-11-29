@@ -5,8 +5,10 @@ import { z } from "zod";
 import { client, MODEL, FALLBACK, systemBlocks } from "./ai";
 import { readBase64 } from "./files";
 import { allPresets } from "./presets";
-import { db, today, setKV } from "./db";
+import { db, today, setKV, getKV } from "./db";
 import { PROFILE } from "./profile";
+import { langInstruction, REAL_THOUGHTS } from "./lang";
+import { SKIN_INTERVAL_DAYS } from "./budget";
 
 async function structured<T extends z.ZodType>(schema: T, content: Anthropic.Beta.BetaContentBlockParam[], effort: "low" | "medium" | "high" = "low"): Promise<z.infer<T>> {
   const stream = client.beta.messages.stream({
@@ -82,7 +84,7 @@ export function styleStory(file: string, mode: "story" | "post", wish?: string) 
     preset: z.enum(presets.map((p) => p.id) as [string, ...string[]]),
     layout: z.enum(["full", "polaroid", "framed"]),
     overlay_text: z.string().describe("max ~5 words, aesthetic, or empty string"),
-    caption: z.string().describe("Instagram caption in her voice, following the style guide's caption voice"),
+    caption: z.string().describe("Instagram caption: her real thoughts about this moment"),
     hashtags: z.array(z.string()),
     music_idea: z.string(),
     pose_or_reshoot_tip: z.string().describe("one tip to shoot the next photo more like the inspiration"),
@@ -92,7 +94,9 @@ export function styleStory(file: string, mode: "story" | "post", wish?: string) 
     image(file),
     {
       type: "text",
-      text: `Style this raw photo as an Instagram ${mode} matching the style guide. Presets (ref_* are learned from her inspiration, prefer them): ${presets.map((p) => `${p.id} (${p.label})`).join(", ")}.${wish ? ` Her wish: ${wish}` : ""}`,
+      text: `Style this raw photo as an Instagram ${mode} matching the style guide. Presets (ref_* are learned from her inspiration, prefer them): ${presets.map((p) => `${p.id} (${p.label})`).join(", ")}.${wish ? ` Her wish: ${wish}` : ""}
+${langInstruction()}
+${REAL_THOUGHTS}`,
     },
   ]);
 }
@@ -149,7 +153,7 @@ async function researchTrends(): Promise<string> {
 export const IdeasSchema = z.object({
   story_today: z.array(z.object({ idea: z.string(), how: z.string(), text_overlay: z.string() })),
   posts_this_week: z.array(z.object({ day: z.string(), concept: z.string(), shot_list: z.string(), caption: z.string() })),
-  reels: z.array(z.object({ hook: z.string(), concept: z.string(), audio_style: z.string(), why_it_reaches: z.string() })),
+  reels: z.array(z.object({ hook: z.string(), concept: z.string(), script: z.string().describe("~1 minute 'real thoughts' voiceover script with shot list"), audio_style: z.string(), why_it_reaches: z.string() })),
   trend_notes: z.array(z.string()).describe("what's trending right now that these ideas use"),
 });
 export async function ideas(mood?: string) {
@@ -167,7 +171,9 @@ export async function ideas(mood?: string) {
         type: "text",
         text: `Date: ${today()}. Mood: ${mood || "not said"}. Her week: ${JSON.stringify(events)}.
 Current trends (from web research): ${trends || "unavailable"}
-Give 3 story ideas for today, a post plan for the next 7 days (3-4 posts), and 3 reel ideas using these trends, in her inspiration's style, adapted to her life (OTH student in Regensburg, Indian girl abroad, Luna the cat, McFit, outfits). Realistic for a busy master's student.`,
+Give 3 story ideas for today, a post plan for the next 7 days (3-4 posts), and 3 reel ideas using these trends, in her inspiration's style, adapted to her life (OTH student in Regensburg, Telugu girl from Tirupati abroad, Luna the cat, McFit, skincare, outfits, part-time job). Include at least one '1 minute real thoughts' reel. Realistic for a busy master's student.
+${langInstruction()}
+${REAL_THOUGHTS}`,
       },
     ],
     "medium",
@@ -185,7 +191,8 @@ export async function planFromDump(files: string[], wish?: string) {
         preset: z.enum(presets.map((p) => p.id) as [string, ...string[]]),
         layout: z.enum(["full", "framed"]),
         overlay_text: z.string().describe("usually empty for feed posts"),
-        caption: z.string(),
+        slide_thoughts: z.array(z.string()).describe("one short real thought per photo, same order as photo_numbers"),
+        caption: z.string().describe("real-thoughts caption tying the post together"),
         hashtags: z.array(z.string()),
         post_when: z.string().describe("suggested day/time this week"),
         why: z.string(),
@@ -199,7 +206,9 @@ export async function planFromDump(files: string[], wish?: string) {
   files.forEach((f, i) => content.push({ type: "text", text: `Photo ${i + 1}:` }, image(f)));
   content.push({
     type: "text",
-    text: `These are raw photos from Varsha's phone. Curate them like her inspiration would: pick only the best, flattering, on-aesthetic shots; group related ones into carousels (photo dumps are popular), make strong single posts, send leftovers to stories, skip the rest. Never post screenshots, documents or anything that looks private. Presets: ${presets.map((p) => `${p.id} (${p.label})`).join(", ")}. Follow the style guide.${wish ? ` Her wish: ${wish}` : ""}`,
+    text: `These are raw photos from Varsha's phone. Curate them like her inspiration would: pick only the best, flattering, on-aesthetic shots; group related ones into carousels (photo dumps are popular), make strong single posts, send leftovers to stories, skip the rest. Never post screenshots, documents or anything that looks private. Presets: ${presets.map((p) => `${p.id} (${p.label})`).join(", ")}. Follow the style guide.${wish ? ` Her wish: ${wish}` : ""}
+${langInstruction()}
+${REAL_THOUGHTS}`,
   });
   return structured(schema, content, "medium");
 }
@@ -217,4 +226,117 @@ export async function flirtyLine(context: string): Promise<string> {
   const text = res.content.filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text").map((b) => b.text).join("").trim();
   if (res.stop_reason === "refusal" || !text) throw new Error("no line");
   return text.slice(0, 160);
+}
+
+// ---------- Shortlist the best photos out of many (small previews) ----------
+const ShortlistSchema = z.object({
+  picks: z.array(z.object({ n: z.number().describe("1-based photo number"), score: z.number().describe("1-10 how post-worthy"), reason: z.string() })),
+});
+/** Returns indexes (0-based) of the best photos, best first. */
+export async function shortlist(files: string[], keep = 30): Promise<{ index: number; score: number; reason: string }[]> {
+  const BATCH = 80;
+  const all: { index: number; score: number; reason: string }[] = [];
+  for (let start = 0; start < files.length; start += BATCH) {
+    const batch = files.slice(start, start + BATCH);
+    const content: Anthropic.Beta.BetaContentBlockParam[] = [];
+    batch.forEach((f, i) => content.push({ type: "text", text: `Photo ${i + 1}:` }, image(f)));
+    content.push({
+      type: "text",
+      text: `Small previews from Varsha's gallery. Pick the photos worth posting on Instagram (in her inspiration's style): flattering, sharp, good light, nice moments, aesthetic places, outfits, food, Luna. Skip screenshots, documents, duplicates/bursts (keep the best one), blurry or unflattering shots, and anything private. Return up to ${Math.ceil(keep / Math.ceil(files.length / BATCH)) + 5} picks with a score.`,
+    });
+    const r = await structured(ShortlistSchema, content, "low");
+    for (const p of r.picks) if (p.n >= 1 && p.n <= batch.length) all.push({ index: start + p.n - 1, score: p.score, reason: p.reason });
+  }
+  return all.sort((a, b) => b.score - a.score).slice(0, keep);
+}
+
+// ---------- Skincare products ----------
+export const ProductSchema = z.object({
+  name: z.string(),
+  type: z.enum(["cleanser", "toner", "serum", "moisturizer", "sunscreen", "mask", "exfoliant", "retinoid", "eye", "lip", "tool", "makeup", "other"]),
+  actives: z.string().describe("key actives, e.g. niacinamide 10%, or empty"),
+  use_when: z.enum(["AM", "PM", "both", "weekly"]),
+});
+export function tagProduct(file: string) {
+  return structured(ProductSchema, [image(file), { type: "text", text: "Identify this skincare/beauty product from her shelf." }]);
+}
+
+// ---------- Weekly schedule ----------
+const SlotSchema = z.object({
+  time: z.string().describe("HH:mm"),
+  end: z.string().describe("HH:mm or empty"),
+  kind: z.enum(["wake", "skincare", "breakfast", "meal", "content", "class", "work", "commute", "gym", "face_care", "study", "chores", "rest", "sleep"]),
+  title: z.string(),
+  details: z.string().describe("concrete: what exactly to do/eat/post"),
+  content_idea: z.string().describe("story/post idea for this moment, or empty"),
+});
+export const WeekPlanSchema = z.object({
+  days: z.array(z.object({ date: z.string().describe("YYYY-MM-DD"), headline: z.string(), slots: z.array(SlotSchema) })),
+  weekly_tips: z.array(z.string()),
+  grocery_list: z.array(z.string()).describe("for the breakfasts/meals in the plan"),
+});
+export async function weekPlan(weekStart: string) {
+  const end = new Date(weekStart);
+  end.setDate(end.getDate() + 6);
+  const weekEnd = end.toISOString().slice(0, 10);
+  const events = db.prepare("SELECT title,start,end,category,notes FROM events WHERE substr(start,1,10) BETWEEN ? AND ? ORDER BY start").all(weekStart, weekEnd);
+  const prefs = getKV<Record<string, string>>("routine_prefs", {});
+  const products = db.prepare("SELECT name,type,actives,use_when FROM products").all();
+  const lastPen = db.prepare("SELECT date FROM skincare WHERE treatment='dr_pen' ORDER BY date DESC LIMIT 1").get();
+  return structured(
+    WeekPlanSchema,
+    [
+      {
+        type: "text",
+        text: `Make Varsha's schedule for ${weekStart} to ${weekEnd} (Europe/Berlin), every day from wake-up to sleep.
+Fixed commitments (classes, exams, work shifts - work is busy time, no content during work): ${JSON.stringify(events)}
+Her preferences: ${JSON.stringify(prefs)}
+Her skincare products: ${JSON.stringify(products)} (build AM/PM routines only from these, plus SPF; if none, suggest basics). Last Dr. Pen session: ${JSON.stringify(lastPen)}; interval ~${SKIN_INTERVAL_DAYS} days - no actives 48h after a session.
+Include each day: wake time; AM skincare; breakfast idea (quick, protein-rich, student budget, Indian + German supermarket options) with a story idea; commute; classes with a "what to post from uni" idea; work shifts as busy blocks; "on the way home" post idea; McFit 3-4x/week or walks; dinner; PM skincare; 5-min face care (posture check, chin tucks, gentle jaw/neck stretches, lymphatic face massage or gua sha) at a sensible time; wind-down and sleep 7.5-8h.
+She feels a bit insecure about gaining weight and a light double chin: be kind and practical (protein, veggies, less late salty food, water, walking, strength training, sleep, posture, flattering camera angles). Never shame; frame it as glow, energy and confidence.
+Leave realistic gaps; don't over-schedule. Weekends lighter, with one outing idea in Regensburg.
+${langInstruction().replace("captions, thoughts, overlay text and reel scripts", "content_idea captions")} Keep titles/details in simple English.`,
+      },
+    ],
+    "medium",
+  );
+}
+
+// ---------- Room & setup ----------
+export const RoomSchema = z.object({
+  rooms: z.array(z.object({ photo_number: z.number(), clean_up: z.array(z.string()), rearrange: z.array(z.string()), add_items: z.array(z.object({ item: z.string(), approx_eur: z.number(), why: z.string() })) })),
+  photo_corner: z.string().describe("best spot in her home for photos/reels and how to style it"),
+  lighting_placement: z.string(),
+  posing_tips: z.array(z.string()).describe("flattering angles: camera slightly above eye level, chin forward and down, etc."),
+});
+export async function roomAdvice() {
+  const photos = db.prepare("SELECT file FROM room_photos ORDER BY id DESC LIMIT 12").all() as { file: string }[];
+  if (!photos.length) throw new Error("Upload some room photos first");
+  const content: Anthropic.Beta.BetaContentBlockParam[] = [];
+  photos.forEach((p, i) => content.push({ type: "text", text: `Room photo ${i + 1}:` }, image(p.file)));
+  content.push({ type: "text", text: "Her student room/flat in Regensburg. Give specific cleaning, decluttering and rearranging steps per photo, cheap decor additions (IKEA/Action/TEDi/Amazon.de prices), the best photo corner for aesthetic Instagram content, where to put lights, and posing tips for flattering photos at home." });
+  return structured(RoomSchema, content, "medium");
+}
+
+export const GearSchema = z.object({
+  setups: z.array(z.object({
+    tier: z.string().describe("e.g. Under 40 EUR / Under 80 EUR"),
+    items: z.array(z.object({ name: z.string(), type: z.string(), approx_eur: z.number(), where: z.string(), why: z.string() })),
+    total_eur: z.number(),
+  })),
+  how_to_set_up: z.array(z.string()),
+  phone_camera_tips: z.array(z.string()),
+});
+export async function gearAdvice() {
+  const runner = client.beta.messages.toolRunner({
+    model: MODEL,
+    max_tokens: 16000,
+    output_config: { effort: "low" },
+    tools: [{ type: "web_search_20260209", name: "web_search", max_uses: 5 }],
+    messages: [{ role: "user", content: `Today is ${today()}. Search current Amazon.de / German store prices for: a budget ring light or soft LED panel for selfies/reels, and a phone tripod with Bluetooth remote that extends to standing height (~160cm+), good for an Android phone. Find 2-3 well-reviewed options in each, with prices in EUR. Reply with a compact list (name, price, store, key spec).` }],
+    ...FALLBACK,
+  });
+  const found = await runner.runUntilDone();
+  const notes = found.content.filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text").map((b) => b.text).join("\n");
+  return structured(GearSchema, [{ type: "text", text: `Build two budget home photo setups (light + tripod) for Varsha's Instagram photos and reels at home, from these current options:\n${notes}\nPrefer soft, flattering light (key light slightly above eye level, angled ~45°). Prices are approximate; say where to buy.` }]);
 }

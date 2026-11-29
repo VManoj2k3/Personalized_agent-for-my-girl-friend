@@ -12,9 +12,11 @@ export default function Settings() {
   const [ig, setIg] = useState<Ig>();
   const [push, setPush] = useState("");
   const [nd, setNd] = useState({ when: "", plan: "" });
+  const [lang, setLang] = useState("mix");
   useEffect(() => {
     fetch("/api/instagram").then((r) => r.json()).then(setIg);
     fetch("/api/next-date").then((r) => r.json()).then((d) => d && setNd({ when: d.when, plan: d.plan ?? "" }));
+    fetch("/api/prefs").then((r) => r.json()).then((j) => setLang(j.content_lang));
   }, []);
 
   async function enablePush() {
@@ -33,6 +35,16 @@ export default function Settings() {
   return (
     <div className="space-y-4">
       <h1 className="title">Settings</h1>
+      <div className="card space-y-2">
+        <b>Content language</b>
+        <p className="text-sm text-muted">Captions, “real thoughts”, reel scripts.</p>
+        {[["telugu", "తెలుగు (Telugu script)"], ["tenglish", "Tenglish (Telugu in English letters)"], ["mix", "Telugu + English mix"], ["english", "English"]].map(([id, label]) => (
+          <label key={id} className="flex items-center gap-2 text-sm">
+            <input type="radio" name="lang" checked={lang === id} onChange={() => { setLang(id); fetch("/api/prefs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ content_lang: id }) }); }} />
+            {label}
+          </label>
+        ))}
+      </div>
       <div className="card space-y-2">
         <b>Story reminders</b>
         <p className="text-sm text-muted">Get a nudge in the evening if you haven&apos;t posted a story.</p>

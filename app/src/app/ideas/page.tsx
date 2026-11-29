@@ -4,7 +4,7 @@ import { useState } from "react";
 type Ideas = {
   story_today: { idea: string; how: string; text_overlay: string }[];
   posts_this_week: { day: string; concept: string; shot_list: string; caption: string }[];
-  reels: { hook: string; concept: string; audio_style: string; why_it_reaches: string }[];
+  reels: { hook: string; concept: string; script: string; audio_style: string; why_it_reaches: string }[];
   trend_notes: string[];
 };
 
@@ -49,7 +49,7 @@ export default function IdeasPage() {
           </section>
           <section className="space-y-2">
             <h2 className="font-serif text-lg">Reels for reach</h2>
-            {data.reels.map((r, i) => <div key={i} className="card text-sm"><b>Hook: {r.hook}</b><p>{r.concept}</p><p className="text-muted">🎵 {r.audio_style} · {r.why_it_reaches}</p></div>)}
+            {data.reels.map((r, i) => <div key={i} className="card space-y-1 text-sm"><b>Hook: {r.hook}</b><p>{r.concept}</p>{r.script && <p className="whitespace-pre-wrap rounded-lg bg-accent-soft p-2 text-xs">🎙️ {r.script}</p>}<p className="text-muted">🎵 {r.audio_style} · {r.why_it_reaches}</p></div>)}
           </section>
         </>
       )}
