@@ -1,0 +1,109 @@
+import { useEffect, useRef, useState, type ComponentType, type Ref } from "react";
+import { ActivityIndicator, BackHandler, StyleSheet, Text, View } from "react-native";
+import { StatusBar } from "expo-status-bar";
+import { WebView, type WebViewMessageEvent, type WebViewNavigation } from "react-native-webview";
+import { APP_URL } from "./config";
+import { ensurePermission, findRecentPhotos, saveToGallery, toDataUri } from "./gallery";
+
+// The whole app is the web app; this shell adds one native power: reading her gallery directly.
+// Web page -> native:  window.ReactNativeWebView.postMessage(JSON.stringify({ type: "scanGallery", days: 7 }))
+//                      window.ReactNativeWebView.postMessage(JSON.stringify({ type: "saveImage", dataUri }))
+// Native -> web page:  window.__nativePhoto(dataUri, index, total), window.__nativePhotosDone(count),
+//                      window.__nativeSaved(), window.__nativeError(msg)
+// react-native-webview 14.0.1's prop types collapse to `never` under React Native 0.88's types
+// (type-level mismatch only; the props below are the library's documented ones).
+const WV = WebView as unknown as ComponentType<Record<string, unknown> & { ref?: Ref<WebView> }>;
+
+export default function App() {
+  const web = useRef<WebView>(null);
+  const canGoBack = useRef(false);
+  const [status, setStatus] = useState("");
+
+  useEffect(() => {
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (canGoBack.current) {
+        web.current?.goBack();
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
+  }, []);
+
+  const call = (fn: string, ...args: unknown[]) =>
+    web.current?.injectJavaScript(`window.${fn} && window.${fn}(${args.map((a) => JSON.stringify(a)).join(",")}); true;`);
+
+  async function scan(days: number) {
+    try {
+      if (!(await ensurePermission())) return call("__nativeError", "Gallery permission was not given. You can allow it in Android Settings → Apps → Varsha → Permissions.");
+      setStatus("Looking through your gallery…");
+      const assets = await findRecentPhotos(days);
+      if (assets.length === 0) return call("__nativeError", `No photos found from the last ${days} days.`);
+      let sent = 0;
+      for (const a of assets) {
+        setStatus(`Preparing photo ${sent + 1} of ${assets.length}…`);
+        try {
+          call("__nativePhoto", await toDataUri(a), sent, assets.length);
+          sent++;
+        } catch {
+          // unreadable file (e.g. cloud-only) - skip it
+        }
+      }
+      call("__nativePhotosDone", sent);
+    } catch (e) {
+      call("__nativeError", `Gallery scan failed: ${(e as Error).message}`);
+    } finally {
+      setStatus("");
+    }
+  }
+
+  function onMessage(e: WebViewMessageEvent) {
+    try {
+      const msg = JSON.parse(e.nativeEvent.data);
+      if (msg?.type === "scanGallery") scan(Math.min(365, Math.max(1, Number(msg.days) || 7)));
+      if (msg?.type === "saveImage" && typeof msg.dataUri === "string") {
+        saveToGallery(msg.dataUri)
+          .then(() => call("__nativeSaved"))
+          .catch((err: Error) => call("__nativeError", `Could not save: ${err.message}`));
+      }
+    } catch {
+      /* not for us */
+    }
+  }
+
+  return (
+    <View style={styles.root}>
+      <StatusBar style="dark" />
+      <WV
+        ref={web}
+        source={{ uri: APP_URL }}
+        style={styles.root}
+        onMessage={onMessage}
+        onNavigationStateChange={(s: WebViewNavigation) => (canGoBack.current = s.canGoBack)}
+        sharedCookiesEnabled
+        domStorageEnabled
+        javaScriptEnabled
+        allowsBackForwardNavigationGestures
+        startInLoadingState
+        renderLoading={() => (
+          <View style={styles.center}>
+            <ActivityIndicator color="#d9788c" size="large" />
+          </View>
+        )}
+      />
+      {status ? (
+        <View style={styles.toast}>
+          <ActivityIndicator color="#fff" />
+          <Text style={styles.toastText}>{status}</Text>
+        </View>
+      ) : null}
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: "#fbf6f1", paddingTop: 28 },
+  center: { ...StyleSheet.absoluteFill, alignItems: "center", justifyContent: "center", backgroundColor: "#fbf6f1" },
+  toast: { position: "absolute", left: 16, right: 16, bottom: 90, flexDirection: "row", gap: 10, alignItems: "center", backgroundColor: "#3b2f2a", padding: 14, borderRadius: 16 },
+  toastText: { color: "#fff", fontSize: 14 },
+});

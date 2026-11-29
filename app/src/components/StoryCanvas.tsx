@@ -3,6 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { renderStory, type Layout, type Format } from "@/lib/storyRender";
 import { usePresets } from "@/lib/usePresets";
 import { findPreset } from "@/lib/storyPresets";
+import { isNativeApp, saveToGalleryNative } from "@/lib/native";
 
 /** Live preview of a styled story/post with download + optional Instagram publish. */
 export default function StoryCanvas({ src, preset, layout, text, format = "story", allowPublish = true }: { src: string; preset: string; layout: Layout; text?: string; format?: Format; allowPublish?: boolean }) {
@@ -18,6 +19,15 @@ export default function StoryCanvas({ src, preset, layout, text, format = "story
   const blob = () => new Promise<Blob>((res) => ref.current!.toBlob((b) => res(b!), "image/jpeg", 0.92));
 
   async function save() {
+    if (isNativeApp()) {
+      try {
+        await saveToGalleryNative(ref.current!.toDataURL("image/jpeg", 0.92));
+        setMsg("Saved to your gallery 📲 Open Instagram and pick it from there.");
+      } catch (e) {
+        setMsg((e as Error).message);
+      }
+      return;
+    }
     const b = await blob();
     const file = new File([b], `varsha-${format}-${Date.now()}.jpg`, { type: "image/jpeg" });
     // On iPhone, the share sheet lets her "Save Image" or share straight to Instagram.

@@ -2,6 +2,7 @@
 import { useEffect, useState } from "react";
 import StoryCanvas from "@/components/StoryCanvas";
 import type { Layout } from "@/lib/storyRender";
+import { isNativeApp, scanGallery } from "@/lib/native";
 
 type Plan = {
   posts: { type: string; photo_numbers: number[]; preset: string; layout: Layout; overlay_text: string; caption: string; hashtags: string[]; post_when: string; why: string }[];
@@ -28,6 +29,18 @@ export default function Dump() {
   const [plan, setPlan] = useState<Plan>();
   const [busy, setBusy] = useState("");
   const [err, setErr] = useState("");
+  const [native, setNative] = useState(false);
+  useEffect(() => setNative(isNativeApp()), []);
+
+  function scan(days: number) {
+    setErr("");
+    setBusy("Reading your gallery…");
+    scanGallery(days, {
+      progress: (got, total) => setBusy(`Got ${got} of ${total} photos…`),
+      done: (files) => { setBusy(""); pick(files); },
+      error: (m) => { setBusy(""); setErr(m); },
+    });
+  }
 
   // Photos shared from Android Gallery / Google Photos via the Share menu (stored by the service worker).
   useEffect(() => {
@@ -81,6 +94,15 @@ export default function Dump() {
     <div className="space-y-4">
       <h1 className="title">Photo dump → posts</h1>
       <p className="text-sm text-muted">Select lots of photos and I&apos;ll pick the best, make posts and carousels, and write captions. On Android: in Gallery or Google Photos, long-press to select many → <b>Share</b> → <b>Varsha</b>.</p>
+      {native && (
+        <div className="card space-y-2">
+          <b className="text-sm">Scan my gallery 📲</b>
+          <p className="text-xs text-muted">I&apos;ll look through your recent photos myself (screenshots skipped), take the newest 30 and make posts.</p>
+          <div className="flex gap-2">
+            {[3, 7, 14, 30].map((d) => <button key={d} className="btn-ghost" disabled={!!busy} onClick={() => scan(d)}>Last {d} days</button>)}
+          </div>
+        </div>
+      )}
       <label className="card flex flex-col items-center gap-2 py-8 cursor-pointer border-dashed">
         <span className="text-4xl">🗂️</span>
         <span className="text-sm text-muted">{photos.length ? `${photos.length} photos selected - tap to change` : "Select up to 30 photos"}</span>

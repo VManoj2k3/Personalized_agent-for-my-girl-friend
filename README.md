@@ -2,13 +2,14 @@
 
 A personal AI app (installable on iPhone as a home-screen app) built for Varsha: Instagram stories and posts in her inspiration's style, a flirty assistant, timetable, expenses with budgets, wardrobe with try-on, gym and skincare log, memory jar, and reminders.
 
-Code: [`app/`](app/) (Next.js + SQLite + Claude API, optional Gemini for image generation).
+Code: [`app/`](app/) (Next.js + SQLite + Claude API, optional Gemini for image generation) and [`android-app/`](android-app/) (native Android shell that can scan her gallery directly; see its README to build the APK).
 
 ## Features
 
 | Area | What it does | Needs |
 |---|---|---|
 | Style reference | Upload 10–20 screenshots of @bhavanachowdaryy's posts/stories → AI writes a style guide + creates ★ colour filters that copy her grading | Anthropic key |
+| Photo dump → posts | Select up to 30 photos, share them from Android Gallery, or (Android app) scan the last N days automatically → curated posts, carousels, stories with captions | Anthropic key |
 | Story & Post Studio | Raw photo → 9:16 story or 4:5 post, AI picks look/text/caption/hashtags/music; save, share, or post to IG after she confirms | Anthropic key (IG optional) |
 | Chat | Send photos, ask for edits, ask anything; saves events, expenses, budgets, workouts, skincare, memories, next date | Anthropic key; Gemini for real photo edits |
 | Ideas | Stories today, posts this week, reels, using a live web search for what's trending | Anthropic key |
@@ -54,7 +55,7 @@ The app needs an always-on server with a disk (photos + database), so free "serv
    - 08:30 `https://varsha.duckdns.org/api/cron/reminder?key=CRON_SECRET&job=morning`
    - 19:00 `https://varsha.duckdns.org/api/cron/reminder?key=CRON_SECRET&job=evening`
 5. Push keys: `npx web-push generate-vapid-keys` → put in `.env.local`, restart.
-6. On her iPhone: Safari → the URL → Share → **Add to Home Screen** → open it → Settings → Turn on notifications.
+6. On her Android phone: Chrome → the URL → ⋮ → **Install app** → open it → Settings → Turn on notifications. Then install the Android app (android-app/README.md) for gallery scanning.
 7. Backups: copy `app/data/` somewhere now and then (it holds every photo and record).
 
 Oracle may reclaim Always Free VMs that sit idle for long; daily use plus the cron jobs keeps it active.
