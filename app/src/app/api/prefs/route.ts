@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { getKV, setKV } from "@/lib/db";
 
 // Small settings she can edit: content language and routine preferences.
-const KEYS = { content_lang: "mix", routine_prefs: {} } as const;
+const KEYS = { content_lang: "english", routine_prefs: {} } as const;
 
 export async function GET() {
   return NextResponse.json(Object.fromEntries(Object.entries(KEYS).map(([k, d]) => [k, getKV(k, d)])));

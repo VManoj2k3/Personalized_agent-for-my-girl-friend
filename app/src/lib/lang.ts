@@ -2,13 +2,14 @@ import { getKV } from "./db";
 
 export type ContentLang = "telugu" | "tenglish" | "mix" | "english";
 export const LANGS: { id: ContentLang; label: string }[] = [
-  { id: "telugu", label: "తెలుగు (Telugu script)" },
-  { id: "tenglish", label: "Tenglish (Telugu in English letters)" },
-  { id: "mix", label: "Telugu + English mix" },
   { id: "english", label: "English" },
+  { id: "mix", label: "Telugu + English mix" },
+  { id: "tenglish", label: "Tenglish (Telugu in English letters)" },
+  { id: "telugu", label: "తెలుగు (Telugu script)" },
 ];
 
-export const contentLang = () => getKV<ContentLang>("content_lang", "mix");
+// Default English: Varsha asked for English content, not Telugu.
+export const contentLang = () => getKV<ContentLang>("content_lang", "english");
 
 /** Instruction for any caption / script / overlay text the AI writes for her posts. */
 export function langInstruction(): string {
@@ -17,10 +18,10 @@ export function langInstruction(): string {
       return "Write captions, thoughts, overlay text and reel scripts in natural spoken Telugu (Telugu script), the way a 23-year-old girl from Tirupati actually talks - not formal or bookish Telugu. Hashtags may be English.";
     case "tenglish":
       return "Write captions, thoughts, overlay text and reel scripts in Tenglish (Telugu written in English letters), casual and natural, like texting a friend.";
-    case "english":
-      return "Write captions, thoughts, overlay text and reel scripts in English, with an occasional Telugu word where it feels natural.";
-    default:
+    case "mix":
       return "Write captions, thoughts and reel scripts as a natural Telugu-English mix: a Telugu line (Telugu script) plus an English line, or code-mixed the way Telugu girls abroad really talk. Keep overlay text short.";
+    default:
+      return "Write captions, thoughts, overlay text and reel scripts in natural, simple English.";
   }
 }
 
