@@ -32,3 +32,22 @@ export async function forecast(): Promise<DayWeather[]> {
 export async function forecastFor(date: string): Promise<DayWeather | null> {
   return (await forecast()).find((d) => d.date === date) ?? null;
 }
+
+/** Weather for a trip: geocode the place (Open-Meteo, free) and get daily forecast for the dates (up to 16 days ahead). */
+export async function tripWeather(place: string, from: string, to: string): Promise<{ place: string; days: DayWeather[]; note: string }> {
+  const g = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(place)}&count=1&language=en`, { cache: "no-store" }).then((r) => r.json());
+  const loc = g?.results?.[0];
+  if (!loc) return { place, days: [], note: "Place not found - packing by season." };
+  const label = [loc.name, loc.admin1, loc.country].filter(Boolean).join(", ");
+  const ahead = (new Date(from).getTime() - Date.now()) / 86400000;
+  if (ahead > 15) return { place: label, days: [], note: "Trip is more than 2 weeks away - packing by typical weather for that season; check again closer to the date." };
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${loc.latitude}&longitude=${loc.longitude}&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max,weather_code&timezone=auto&start_date=${from}&end_date=${to}`;
+  const r = await fetch(url, { cache: "no-store" });
+  if (!r.ok) return { place: label, days: [], note: "Forecast unavailable - packing by season." };
+  const d = (await r.json()).daily;
+  const days: DayWeather[] = d.time.map((date: string, i: number) => ({
+    date, max_c: Math.round(d.temperature_2m_max[i]), min_c: Math.round(d.temperature_2m_min[i]),
+    rain_chance: d.precipitation_probability_max[i] ?? 0, summary: CODES[d.weather_code[i]] ?? "mixed",
+  }));
+  return { place: label, days, note: "" };
+}

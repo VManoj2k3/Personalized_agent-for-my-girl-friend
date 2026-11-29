@@ -80,6 +80,9 @@ export async function analyzeStyle() {
 }
 
 // ---------- Story / post styling ----------
+/** Caption styles used for A/B testing which kind of caption gets her more likes. */
+export const CAPTION_STYLES = ["real_thoughts", "funny", "short_aesthetic", "question", "poetic"] as const;
+
 export function styleStory(file: string, mode: "story" | "post", wish?: string) {
   const presets = allPresets();
   const schema = z.object({
@@ -87,6 +90,9 @@ export function styleStory(file: string, mode: "story" | "post", wish?: string) 
     layout: z.enum(["full", "polaroid", "framed"]),
     overlay_text: z.string().describe("max ~5 words, aesthetic, or empty string"),
     caption: z.string().describe("Instagram caption: her real thoughts about this moment"),
+    caption_style: z.enum(CAPTION_STYLES).describe("style of `caption`"),
+    caption_b: z.string().describe("an alternative caption in a clearly DIFFERENT style, for A/B testing"),
+    caption_b_style: z.enum(CAPTION_STYLES),
     hashtags: z.array(z.string()),
     music_idea: z.string(),
     pose_or_reshoot_tip: z.string().describe("one tip to shoot the next photo more like the inspiration"),
@@ -131,7 +137,7 @@ export function wardrobeWithStats() {
         (SELECT MAX(c.date) FROM outfit_calendar c, json_each(c.item_ids) j WHERE c.worn=1 AND j.value=w.id) AS last_worn
        FROM wardrobe w ORDER BY w.id DESC`,
     )
-    .all() as { id: number; name: string; type: string; favorite: number; price: number | null; wear_count: number; last_worn: string | null }[];
+    .all() as { id: number; name: string; type: string; colors: string; style: string; season: string; favorite: number; price: number | null; wear_count: number; last_worn: string | null }[];
 }
 
 export const OutfitSchema = z.object({
@@ -437,4 +443,114 @@ export async function bodyRegions(file: string) {
   ]);
   setKV(key, r);
   return r;
+}
+
+// ---------- Story captions (quick) ----------
+export const StoryCaptionsSchema = z.object({
+  captions: z.array(z.object({ vibe: z.enum(["cute", "funny", "aesthetic", "deep", "flirty", "minimal"]), text: z.string().describe("short story caption, max ~8 words, may include 1 emoji") })),
+  music: z.array(z.string()).describe("2-3 song ideas that fit"),
+  sticker_ideas: z.array(z.string()).describe("2-3 Instagram sticker ideas: poll/question/quiz/slider with the exact text"),
+});
+export function storyCaptions(file: string, vibe?: string) {
+  return structured(StoryCaptionsSchema, [
+    image(file),
+    { type: "text", text: `Give 6 short Instagram STORY captions for this photo, one per vibe (cute, funny, aesthetic, deep, flirty, minimal).${vibe ? ` She wants: ${vibe}.` : ""} Specific to what's in the photo, not generic quotes. ${langInstruction()}` },
+  ]);
+}
+
+// ---------- Rate my outfit ----------
+export const RateSchema = z.object({
+  score: z.number().describe("1-10, honest but kind"),
+  vibe: z.string().describe("2-4 word name for the look"),
+  what_works: z.array(z.string()),
+  one_fix: z.string().describe("the single change that would improve it most (styling, not her body)"),
+  swap_item_ids: z.array(z.number()).describe("ids from her wardrobe that would make the fix, or empty"),
+  photo_tip: z.string().describe("one tip for a better mirror/outfit photo"),
+  sweet_line: z.string(),
+});
+export function rateOutfit(file: string, occasion?: string) {
+  return structured(RateSchema, [
+    image(file),
+    {
+      type: "text",
+      text: `Rate this outfit for ${occasion || "her day"} (Regensburg, current season). Comment ONLY on clothes, colours, fit of the clothes, accessories, shoes, styling and photo - never on her body, weight or face. Be honest: if something doesn't work, say it kindly.
+Her wardrobe (use only these ids for swaps): ${JSON.stringify(wardrobeWithStats().map(({ id, name, type }) => ({ id, name, type })))}`,
+    },
+  ]);
+}
+
+// ---------- Packing list ----------
+export const PackSchema = z.object({
+  outfits: z.array(z.object({ day: z.string(), occasion: z.string(), item_ids: z.array(z.number()), note: z.string() })),
+  clothes: z.array(z.object({ item: z.string(), wardrobe_id: z.number().describe("her item id, or 0 if she doesn't own it"), qty: z.number() })),
+  toiletries: z.array(z.string()),
+  documents_and_tech: z.array(z.string()),
+  tips: z.array(z.string()),
+});
+export async function packingList(p: { destination: string; from: string; to: string; purpose: string }) {
+  const { tripWeather } = await import("./weather");
+  const w = await tripWeather(p.destination, p.from, p.to).catch(() => ({ place: p.destination, days: [], note: "weather unavailable" }));
+  const r = await structured(PackSchema, [
+    {
+      type: "text",
+      text: `Packing list for Varsha: trip to ${w.place} from ${p.from} to ${p.to}. Purpose: ${p.purpose || "holiday"}.
+Weather: ${w.days.length ? JSON.stringify(w.days) : w.note}
+Her wardrobe (re-use pieces across outfits, pack light; use only these ids): ${JSON.stringify(wardrobeWithStats().map(({ id, name, type }) => ({ id, name, type })))}
+She lives in Regensburg; for India trips remember gifts for family, adapters, medicines, and modest/ethnic outfits for family/temple visits. Gadgets she owns: ${PROFILE.gadgets.join(", ")} (Dr. Pen only if the trip is long).`,
+    },
+  ]);
+  return { ...r, weather: w };
+}
+
+// ---------- Festival planner ----------
+export const FestivalSchema = z.object({
+  festivals: z.array(z.object({
+    name: z.string(), date: z.string().describe("YYYY-MM-DD (first day)"), where: z.enum(["India / Telugu", "Germany / Bavaria", "both"]),
+    outfit_idea: z.string(), outfit_item_ids: z.array(z.number()).describe("from her wardrobe, or empty"),
+    story_idea: z.string(), post_idea: z.string(), prep: z.string().describe("what to prepare and how many days before"),
+  })),
+});
+export async function festivalPlan() {
+  const key = `festivals:${today().slice(0, 7)}`;
+  const cached = getKV<z.infer<typeof FestivalSchema> | null>(key, null);
+  if (cached) return cached;
+  // Lunar festival dates move every year, so look them up live.
+  const runner = client.beta.messages.toolRunner({
+    model: MODEL, max_tokens: 16000, output_config: { effort: "low" },
+    tools: [{ type: "web_search_20260209", name: "web_search", max_uses: 6 }],
+    messages: [{ role: "user", content: `Today is ${today()}. Find the exact dates of festivals and events in the next 75 days that matter to a Telugu woman from Tirupati living in Regensburg, Germany: Indian/Telugu festivals (e.g. Sankranti/Pongal, Ugadi, Diwali, Dussehra, Holi, Rakhi, Vinayaka Chavithi - whichever fall in this window) and Bavarian/German ones (Christmas markets, Advent, Silvester, Fasching, Oktoberfest, Dult in Regensburg, Easter...). Reply with a compact list: name, date(s), one line.` }],
+    ...FALLBACK,
+  });
+  const found = (await runner.runUntilDone()).content.filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text").map((b) => b.text).join("\n");
+  const r = await structured(FestivalSchema, [
+    {
+      type: "text",
+      text: `Upcoming festivals (from a live search):\n${found}\nFor each (max 8, soonest first), give an outfit idea (use her wardrobe ids where something fits: ${JSON.stringify(wardrobeWithStats().map(({ id, name, type, style }) => ({ id, name, type, style })))}), a story idea, a post idea in her inspiration's style, and prep notes. ${langInstruction()}`,
+    },
+  ]);
+  setKV(key, r);
+  return r;
+}
+
+// ---------- Monthly glow-up report summary ----------
+export async function reportSummary(stats: unknown): Promise<string> {
+  const r = await structured(z.object({ summary: z.string().describe("3-4 sentences, warm and proud, with one gentle goal for next month") }), [
+    { type: "text", text: `Varsha's month in numbers: ${JSON.stringify(stats)}. Write her monthly glow-up summary. Celebrate wins, be kind about misses, never comment on her body.` },
+  ]);
+  return r.summary;
+}
+
+// ---------- Date ideas ("us") ----------
+export const DateIdeasSchema = z.object({
+  ideas: z.array(z.object({ title: z.string(), where: z.string(), cost: z.string().describe("e.g. free / ~€20 for two"), when: z.string(), why_cute: z.string() })),
+});
+export async function dateIdeas(mood: string, budget: string) {
+  const { forecast } = await import("./weather");
+  const w = await forecast().catch(() => []);
+  return structured(DateIdeasSchema, [
+    {
+      type: "text",
+      text: `Date ideas for Varsha and her boyfriend in Regensburg (and day trips nearby by Bayern ticket). Today ${today()}, next days' weather: ${JSON.stringify(w.slice(0, 7))}. Mood: ${mood || "any"}. Budget: ${budget || "student budget"}. Give 6 specific ideas (real places/events in or near Regensburg, indoor options if cold/rainy), include at least one free and one cozy at-home idea with Luna.`,
+    },
+  ]);
 }

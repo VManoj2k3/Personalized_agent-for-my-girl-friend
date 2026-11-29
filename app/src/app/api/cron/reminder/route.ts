@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { db, today, getKV } from "@/lib/db";
 import { notifyAll } from "@/lib/push";
-import { igConfigured, liveStories, refreshIgToken } from "@/lib/instagram";
+import { igConfigured, liveStories, refreshIgToken, profile } from "@/lib/instagram";
+import { nextOccurrence } from "@/lib/dates";
 import { budgetStatus, SKIN_INTERVAL_DAYS } from "@/lib/budget";
 import { flirtyLine, warmTrends } from "@/lib/aiTasks";
 
@@ -65,6 +66,22 @@ async function morning() {
     const days = Math.round((new Date(nd.when.slice(0, 10)).getTime() - new Date(t).getTime()) / 86400000);
     if (days === 0) notes.push({ title: "Date day 💕", body: `It's today! ${nd.plan ?? ""}`.trim(), url: "/" });
     else if (days === 1) notes.push({ title: "Tomorrow 💕", body: "Your date is tomorrow - outfit check?", url: "/wardrobe" });
+  }
+
+  // Special dates (anniversary, first date...): 7 days before, the day before, and on the day.
+  for (const a of db.prepare("SELECT name, date FROM anniversaries").all() as { name: string; date: string }[]) {
+    const o = nextOccurrence(a.date, t);
+    const yrs = o.years > 0 ? ` (${o.years} year${o.years > 1 ? "s" : ""})` : "";
+    if (o.days === 0) notes.push({ title: `${a.name} 💖`, body: `Today is ${a.name}${yrs}! Happy happy 🥹`, url: "/us" });
+    else if (o.days === 1) notes.push({ title: `${a.name} tomorrow`, body: `${a.name}${yrs} is tomorrow ✨`, url: "/us" });
+    else if (o.days === 7) notes.push({ title: `${a.name} in a week`, body: `${a.name}${yrs} is in 7 days - time to plan something cute`, url: "/us" });
+  }
+
+  // Daily follower snapshot for the monthly report.
+  if (igConfigured()) {
+    void profile()
+      .then((p) => db.prepare("INSERT OR REPLACE INTO ig_stats (date, followers, media_count) VALUES (?,?,?)").run(t, p.followers_count, p.media_count))
+      .catch((e) => console.error("[ig] snapshot failed", e));
   }
 
   // Pre-fetch today's trends so the Ideas page is fast all day (runs in the background).

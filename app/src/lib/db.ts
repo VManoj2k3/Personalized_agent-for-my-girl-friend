@@ -108,6 +108,25 @@ function open() {
       note TEXT,
       worn INTEGER NOT NULL DEFAULT 0 -- 0 = planned, 1 = worn
     );
+    CREATE TABLE IF NOT EXISTS caption_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      style TEXT NOT NULL,          -- caption style she chose (A/B testing)
+      text TEXT NOT NULL,
+      created_at TEXT DEFAULT (datetime('now'))
+    );
+    CREATE TABLE IF NOT EXISTS ig_stats (date TEXT PRIMARY KEY, followers INTEGER, media_count INTEGER);
+    CREATE TABLE IF NOT EXISTS wishlist (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL, link TEXT, price REAL, note TEXT,
+      done INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT DEFAULT (datetime('now'))
+    );
+    CREATE TABLE IF NOT EXISTS anniversaries (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      date TEXT NOT NULL,           -- YYYY-MM-DD (repeats every year)
+      note TEXT
+    );
   `);
   // Additive migrations for the wardrobe (safe to re-run).
   const cols = new Set((db.prepare("PRAGMA table_info(wardrobe)").all() as { name: string }[]).map((c) => c.name));

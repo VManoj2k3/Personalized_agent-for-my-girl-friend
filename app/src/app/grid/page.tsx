@@ -7,8 +7,13 @@ type Ins = { connected: boolean; sample?: number; days?: { key: string; posts: n
 export default function Grid() {
   const [g, setG] = useState<G>();
   const [ins, setIns] = useState<Ins>();
+  const [ab, setAb] = useState<{ connected: boolean; styles: { style: string; used: number; matched: number; avg_likes: number | null; avg_comments: number | null }[] }>();
   const load = () => fetch("/api/grid").then((r) => r.json()).then(setG);
-  useEffect(() => { load(); fetch("/api/insights").then((r) => r.json()).then(setIns); }, []);
+  useEffect(() => {
+    load();
+    fetch("/api/insights").then((r) => r.json()).then(setIns);
+    fetch("/api/captions/log").then((r) => r.json()).then(setAb);
+  }, []);
 
   async function add(files: FileList) {
     const fd = new FormData();
@@ -53,6 +58,18 @@ export default function Grid() {
             <p className="text-xs text-muted">Based on your last {ins.sample} posts (average likes + 2× comments). Small samples are noisy.</p>
           </>
         )}
+      </div>
+
+      <div className="card space-y-2 text-sm">
+        <b>Caption A/B: which style works?</b>
+        {!ab?.styles.length && <p className="text-muted">In the Studio, tap “I&apos;ll use this” on caption A or B. After a few posts, this shows which style gets more likes.</p>}
+        {ab?.styles.map((s, i) => (
+          <div key={s.style} className="flex items-center justify-between">
+            <span>{i === 0 && s.avg_likes != null ? "🏆 " : ""}{s.style.replace("_", " ")}</span>
+            <span className="text-muted">{s.avg_likes != null ? `${s.avg_likes} likes avg (${s.matched} posts)` : `used ${s.used}×`}</span>
+          </div>
+        ))}
+        {ab && !ab.connected && ab.styles.length > 0 && <p className="text-xs text-muted">Connect Instagram to see likes per style.</p>}
       </div>
     </div>
   );
