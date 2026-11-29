@@ -1,7 +1,9 @@
 @import "tailwindcss";
 
-/* Soft "Pinterest beige + rose" palette. */
-:root {
+/* Themes (picked in Settings). Default "blush": soft Pinterest beige + rose. */
+:root, [data-theme="blush"] {
+  --hero: linear-gradient(135deg, #c96f84 0%, #e8a598 60%, #f3c9a8 100%); --hero-ink: #ffffff;
+
   --bg: #faf5f0;
   --bg-2: #f6e9e4;
   --card: rgba(255, 255, 255, 0.82);
@@ -13,9 +15,11 @@
   --accent-soft: #f7e1e3;
   --line: #ecdfd6;
   --shadow: 0 1px 2px rgba(80, 40, 30, 0.04), 0 8px 24px rgba(80, 40, 30, 0.06);
+  --font-display: var(--f-playfair);
+  --font-body: var(--f-jakarta);
 }
 @media (prefers-color-scheme: dark) {
-  :root {
+  [data-theme="blush"] {
     --bg: #1b1614;
     --bg-2: #241b19;
     --card: rgba(42, 34, 31, 0.85);
@@ -29,6 +33,53 @@
     --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.25);
   }
 }
+/* Clean Minimal: white, black, one neutral accent. */
+[data-theme="minimal"] {
+  --hero: linear-gradient(135deg, #111111 0%, #2b2b2b 100%); --hero-ink: #ffffff;
+
+  --bg: #f7f7f5; --bg-2: #efefec; --card: rgba(255, 255, 255, 0.95); --card-solid: #ffffff;
+  --ink: #111111; --muted: #6f6f6b; --accent: #111111; --accent-2: #3d3d3a; --accent-soft: #ececea; --line: #e3e3df;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.04), 0 6px 18px rgba(0, 0, 0, 0.05);
+  --font-display: var(--f-manrope); --font-body: var(--f-manrope);
+}
+/* Sage & Cream: calm green, natural. */
+[data-theme="sage"] {
+  --hero: linear-gradient(135deg, #5f8566 0%, #8fb28a 60%, #c9d8b6 100%); --hero-ink: #ffffff;
+
+  --bg: #f6f4ec; --bg-2: #e8eedf; --card: rgba(255, 253, 247, 0.85); --card-solid: #fffdf7;
+  --ink: #26302a; --muted: #6f7b70; --accent: #6b8f71; --accent-2: #a8c3a0; --accent-soft: #e3ecdf; --line: #e2e3d6;
+  --shadow: 0 1px 2px rgba(40, 60, 40, 0.05), 0 8px 24px rgba(40, 60, 40, 0.07);
+  --font-display: var(--f-fraunces); --font-body: var(--f-nunito);
+}
+/* Lavender Dream: lilac pastels, rounded. */
+[data-theme="lavender"] {
+  --hero: linear-gradient(135deg, #8e6cd8 0%, #b494ec 60%, #e2cdf7 100%); --hero-ink: #ffffff;
+
+  --bg: #f7f4fc; --bg-2: #ece4fa; --card: rgba(255, 255, 255, 0.82); --card-solid: #ffffff;
+  --ink: #2d2640; --muted: #82799a; --accent: #8e6cd8; --accent-2: #c7a7f0; --accent-soft: #eee6fb; --line: #e6def3;
+  --shadow: 0 1px 2px rgba(60, 40, 110, 0.05), 0 8px 24px rgba(60, 40, 110, 0.08);
+  --font-display: var(--f-quicksand); --font-body: var(--f-quicksand);
+}
+/* Midnight Glam: dark with gold. */
+[data-theme="midnight"] {
+  --hero: linear-gradient(135deg, #1f2133 0%, #2a2c42 55%, #3a3326 100%); --hero-ink: #e8cf8f;
+
+  --bg: #0f1016; --bg-2: #1a1b26; --card: rgba(28, 29, 40, 0.88); --card-solid: #1c1d28;
+  --ink: #f1ece2; --muted: #a49d90; --accent: #c9a45c; --accent-2: #e8cf8f; --accent-soft: #2b2619; --line: #2c2d3a;
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 10px 28px rgba(0, 0, 0, 0.35);
+  --font-display: var(--f-cormorant); --font-body: var(--f-manrope);
+}
+/* Pink Pop: bright, playful. */
+[data-theme="pop"] {
+  --hero: linear-gradient(135deg, #ec4899 0%, #fb7185 60%, #fdba74 100%); --hero-ink: #ffffff;
+
+  --bg: #fff5f9; --bg-2: #ffe1ee; --card: rgba(255, 255, 255, 0.9); --card-solid: #ffffff;
+  --ink: #2a1020; --muted: #9a6f86; --accent: #ec4899; --accent-2: #fb7185; --accent-soft: #ffe0ef; --line: #fbd5e6;
+  --shadow: 0 1px 2px rgba(150, 20, 80, 0.05), 0 8px 24px rgba(150, 20, 80, 0.08);
+  --font-display: var(--f-poppins); --font-body: var(--f-poppins);
+}
+[data-theme="minimal"] h1.title, [data-theme="pop"] h1.title, [data-theme="lavender"] h1.title { font-weight: 700; letter-spacing: -0.02em; }
+[data-theme="midnight"] h1.title { font-weight: 600; font-size: 2.1rem; }
 @theme inline {
   --color-bg: var(--bg);
   --color-card: var(--card-solid);

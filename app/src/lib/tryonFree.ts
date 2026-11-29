@@ -1,5 +1,5 @@
 // Free, realistic virtual try-on through public Hugging Face demos of open-source try-on models
-// (Leffa, IDM-VTON, OOTDiffusion). No paid key needed. These demos are run by volunteers: they can
+// (FASHN VTON 1.5, Leffa, OOTDiffusion, IDM-VTON). No paid key needed. These demos are run by volunteers: they can
 // be slow, queued, asleep or broken, so we try them in order and the app falls back to the photo
 // collage if all fail. Licences are non-commercial (fine for this personal app).
 // Optional: a free Hugging Face token (HF_TOKEN) gives a bigger free GPU quota.
@@ -37,7 +37,37 @@ async function saveResult(data: unknown): Promise<string> {
 
 type Provider = { name: string; supports: GarmentKind[]; run: (person: string, g: Garment) => Promise<string> };
 
+// FASHN VTON 1.5 (Apache-2.0, 2026) gave the best result on her real photo: it changes only the
+// chosen garment and keeps the rest of her outfit. The official demo is often busy, so copies of
+// the same model are tried too (they share her account's daily GPU quota).
+const FASHN_SPACES = ["fashn-ai/fashn-vton-1.5", "merve/fashn-vton-1.5", "Nymbo/fashn-vton-1.5", "hmajid2301/fashn-vton-1.5"];
+async function fashn(person: string, g: Garment): Promise<string> {
+  let last: unknown;
+  for (const space of FASHN_SPACES) {
+    try {
+      const c = await Client.connect(space, { token });
+      const r = await c.predict("/try_on", {
+        person_image: handle_file(blob(person)),
+        garment_image: handle_file(blob(g.file)),
+        category: g.kind === "upper" ? "tops" : g.kind === "lower" ? "bottoms" : "one-pieces",
+        garment_photo_type: "flat-lay",
+        num_timesteps: 30,
+        guidance_scale: 1.5,
+        seed: 42,
+        segmentation_free: true,
+      });
+      return await saveResult(r.data);
+    } catch (e) {
+      last = e;
+      const msg = (e as Error)?.message ?? "";
+      if (/quota|runs limit/i.test(msg)) break; // quota is per account, other copies won't help
+    }
+  }
+  throw last instanceof Error ? last : new Error("FASHN unavailable");
+}
+
 const PROVIDERS: Provider[] = [
+  { name: "FASHN", supports: ["upper", "lower", "dress"], run: fashn },
   {
     name: "Leffa",
     supports: ["upper", "lower", "dress"],

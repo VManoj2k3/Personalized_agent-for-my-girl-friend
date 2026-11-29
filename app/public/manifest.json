@@ -3,8 +3,8 @@
   "short_name": "Varsha",
   "start_url": "/",
   "display": "standalone",
-  "background_color": "#fbf6f1",
-  "theme_color": "#fbf6f1",
+  "background_color": "#f6f4ec",
+  "theme_color": "#f6f4ec",
   "icons": [
     {
       "src": "/icon-192.png",

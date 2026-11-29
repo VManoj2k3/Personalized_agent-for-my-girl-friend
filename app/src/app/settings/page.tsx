@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
+import { THEMES } from "@/lib/themes";
 
 type Ig = { connected: boolean; error?: string; profile?: { username: string; followers_count: number; follows_count: number; media_count: number } };
 
@@ -13,11 +14,19 @@ export default function Settings() {
   const [push, setPush] = useState("");
   const [nd, setNd] = useState({ when: "", plan: "" });
   const [lang, setLang] = useState("english");
+  const [theme, setTheme] = useState("sage");
   useEffect(() => {
     fetch("/api/instagram").then((r) => r.json()).then(setIg);
     fetch("/api/next-date").then((r) => r.json()).then((d) => d && setNd({ when: d.when, plan: d.plan ?? "" }));
-    fetch("/api/prefs").then((r) => r.json()).then((j) => setLang(j.content_lang));
+    fetch("/api/prefs").then((r) => r.json()).then((j) => { setLang(j.content_lang); setTheme(j.ui_theme); });
   }, []);
+
+  // Apply instantly (no reload) and save.
+  async function pickTheme(id: string) {
+    setTheme(id);
+    document.documentElement.dataset.theme = id;
+    await fetch("/api/prefs", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ui_theme: id }) });
+  }
 
   async function enablePush() {
     const { key } = await (await fetch("/api/push")).json();
@@ -35,6 +44,22 @@ export default function Settings() {
   return (
     <div className="space-y-4">
       <h1 className="title">Settings</h1>
+      <div className="card space-y-2">
+        <b>App look</b>
+        <div className="grid grid-cols-2 gap-2">
+          {THEMES.map((t) => (
+            <button key={t.id} data-theme={t.id} onClick={() => pickTheme(t.id)}
+              className={`rounded-2xl border p-3 text-left transition ${theme === t.id ? "ring-2 ring-[var(--accent)]" : ""}`}
+              style={{ background: "var(--bg)", borderColor: "var(--line)", color: "var(--ink)" }}>
+              <span className="flex gap-1">
+                {["var(--accent)", "var(--accent-2)", "var(--accent-soft)", "var(--card-solid)"].map((c) => <span key={c} className="h-4 w-4 rounded-full border" style={{ background: c, borderColor: "var(--line)" }} />)}
+              </span>
+              <span className="mt-1.5 block text-sm font-semibold" style={{ fontFamily: "var(--font-display)" }}>{t.name}</span>
+              <span className="block text-[10px]" style={{ color: "var(--muted)", fontFamily: "var(--font-body)" }}>{t.desc}</span>
+            </button>
+          ))}
+        </div>
+      </div>
       <div className="card space-y-2">
         <b>Content language</b>
         <p className="text-sm text-muted">Captions, “real thoughts”, reel scripts.</p>

@@ -33,12 +33,12 @@ export default function Home() {
   return (
     <div className="space-y-4">
       <header
-        className="relative overflow-hidden rounded-[2rem] p-5 text-white"
-        style={{ background: "linear-gradient(135deg, var(--accent) 0%, var(--accent-2) 60%, #f3c9a8 100%)", boxShadow: "0 12px 30px color-mix(in srgb, var(--accent) 30%, transparent)" }}
+        className="relative overflow-hidden rounded-[2rem] p-5"
+        style={{ background: "var(--hero)", color: "var(--hero-ink)", boxShadow: "0 12px 30px color-mix(in srgb, var(--accent) 30%, transparent)" }}
       >
         <div className="pointer-events-none absolute -right-8 -top-10 h-36 w-36 rounded-full bg-white/15" />
         <div className="pointer-events-none absolute -bottom-12 right-14 h-28 w-28 rounded-full bg-white/10" />
-        <p className="text-xs font-medium uppercase tracking-[0.18em] text-white/80">
+        <p className="text-xs font-medium uppercase tracking-[0.18em] opacity-80">
           {new Date().toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Europe/Berlin" })}
         </p>
         <h1 className="mt-1 font-serif text-[2rem] leading-tight">
