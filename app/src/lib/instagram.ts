@@ -3,7 +3,12 @@
 // with instagram_business_basic + instagram_business_content_publish permissions. See README.
 import { getKV, setKV } from "./db";
 
-const BASE = `https://graph.instagram.com/${process.env.IG_API_VERSION || "v23.0"}`;
+// Two Meta setups:
+//  - "Instagram login" (older apps): host graph.instagram.com, 60-day user token (auto-refreshed below)
+//  - "Unified login" (newer apps): host graph.facebook.com, Business Integration / system-user token
+// Set IG_API_HOST=graph.facebook.com for the second. Endpoints used here exist on both.
+const HOST = process.env.IG_API_HOST === "graph.facebook.com" ? "graph.facebook.com" : "graph.instagram.com";
+const BASE = `https://${HOST}/${process.env.IG_API_VERSION || "v23.0"}`;
 
 // Long-lived tokens last 60 days. The morning job refreshes it (refreshIgToken) and keeps the newest
 // one in the database, so the token in .env.local only has to be set once.
@@ -15,6 +20,7 @@ export const igConfigured = () => !!(process.env.IG_USER_ID && token());
 /** Refresh the long-lived token if it is older than ~7 days (Instagram allows refresh after 24h). */
 export async function refreshIgToken(): Promise<string> {
   if (!igConfigured()) return "not configured";
+  if (HOST !== "graph.instagram.com") return "unified login token - no refresh needed";
   const stored = getKV<Stored | null>("ig_token", null);
   if (stored && Date.now() - stored.refreshed_at < 7 * 24 * 3600 * 1000) return "fresh";
   const url = new URL("https://graph.instagram.com/refresh_access_token");
