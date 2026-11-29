@@ -68,7 +68,33 @@ async function fashn(person: string, g: Garment): Promise<string> {
   throw last instanceof Error ? last : new Error("FASHN unavailable");
 }
 
+// Own FASHN service on Modal (tryon-service/): fast and no daily quota. Used first when configured.
+async function modalTryOn(person: string, g: Garment): Promise<string> {
+  const url = process.env.MODAL_TRYON_URL, tok = process.env.MODAL_TRYON_TOKEN;
+  if (!url || !tok) throw new Error("Modal try-on not configured");
+  const b64 = (f: string) => fs.readFileSync(uploadPath(f)!).toString("base64");
+  const r = await fetch(url, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      token: tok,
+      person: b64(person),
+      garment: b64(g.file),
+      category: g.kind === "upper" ? "tops" : g.kind === "lower" ? "bottoms" : "one-pieces",
+      garment_photo_type: "flat-lay",
+      segmentation_free: g.kind === "upper",
+      num_timesteps: 30,
+    }),
+  });
+  if (!r.ok) throw new Error(`Modal ${r.status}: ${(await r.text()).slice(0, 200)}`);
+  const j = (await r.json()) as { image: string; seconds?: number };
+  const name = `${Date.now()}-${crypto.randomBytes(4).toString("hex")}.png`;
+  fs.writeFileSync(path.join(UPLOAD_DIR, name), Buffer.from(j.image, "base64"));
+  return name;
+}
+
 const PROVIDERS: Provider[] = [
+  ...(process.env.MODAL_TRYON_URL ? [{ name: "FASHN (own server)", supports: ["upper", "lower", "dress"] as GarmentKind[], run: modalTryOn }] : []),
   { name: "FASHN", supports: ["upper", "lower", "dress"], run: fashn },
   {
     name: "Leffa",
@@ -138,7 +164,7 @@ export async function freeTryOn(personFile: string, garments: Garment[]): Promis
     let done = false;
     for (const p of PROVIDERS.filter((x) => x.supports.includes(g.kind))) {
       try {
-        current = await withTimeout(p.run(current, g), 150_000);
+        current = await withTimeout(p.run(current, g), 240_000);
         used.push(`${g.name} (${p.name})`);
         done = true;
         break;
