@@ -1,14 +1,36 @@
 // Instagram Graph API ("Instagram API with Instagram Login").
 // Requirements: her account must be a Professional (Creator) account, and you need a Meta developer app
 // with instagram_business_basic + instagram_business_content_publish permissions. See README.
+import { getKV, setKV } from "./db";
+
 const BASE = `https://graph.instagram.com/${process.env.IG_API_VERSION || "v23.0"}`;
 
-export const igConfigured = () => !!(process.env.IG_USER_ID && process.env.IG_ACCESS_TOKEN);
+// Long-lived tokens last 60 days. The morning job refreshes it (refreshIgToken) and keeps the newest
+// one in the database, so the token in .env.local only has to be set once.
+type Stored = { token: string; refreshed_at: number };
+const token = () => getKV<Stored | null>("ig_token", null)?.token || process.env.IG_ACCESS_TOKEN || "";
+
+export const igConfigured = () => !!(process.env.IG_USER_ID && token());
+
+/** Refresh the long-lived token if it is older than ~7 days (Instagram allows refresh after 24h). */
+export async function refreshIgToken(): Promise<string> {
+  if (!igConfigured()) return "not configured";
+  const stored = getKV<Stored | null>("ig_token", null);
+  if (stored && Date.now() - stored.refreshed_at < 7 * 24 * 3600 * 1000) return "fresh";
+  const url = new URL("https://graph.instagram.com/refresh_access_token");
+  url.searchParams.set("grant_type", "ig_refresh_token");
+  url.searchParams.set("access_token", token());
+  const r = await fetch(url, { cache: "no-store" });
+  const j = await r.json();
+  if (!r.ok || !j.access_token) return `refresh failed: ${j?.error?.message ?? r.status}`;
+  setKV("ig_token", { token: j.access_token, refreshed_at: Date.now() });
+  return "refreshed";
+}
 
 async function ig<T>(path: string, init?: RequestInit & { params?: Record<string, string> }): Promise<T> {
   const url = new URL(BASE + path);
   for (const [k, v] of Object.entries(init?.params ?? {})) url.searchParams.set(k, v);
-  url.searchParams.set("access_token", process.env.IG_ACCESS_TOKEN!);
+  url.searchParams.set("access_token", token());
   const res = await fetch(url, { ...init, cache: "no-store" });
   const json = await res.json();
   if (!res.ok) throw new Error(json?.error?.message || `Instagram error ${res.status}`);

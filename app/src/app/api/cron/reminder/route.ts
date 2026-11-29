@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { db, today, getKV } from "@/lib/db";
 import { notifyAll } from "@/lib/push";
-import { igConfigured, liveStories } from "@/lib/instagram";
+import { igConfigured, liveStories, refreshIgToken } from "@/lib/instagram";
 import { budgetStatus, SKIN_INTERVAL_DAYS } from "@/lib/budget";
 import { flirtyLine, warmTrends } from "@/lib/aiTasks";
 
@@ -69,6 +69,8 @@ async function morning() {
 
   // Pre-fetch today's trends so the Ideas page is fast all day (runs in the background).
   void warmTrends();
+  // Keep the Instagram token alive (it expires after 60 days otherwise).
+  void refreshIgToken().then((s) => console.log("[ig] token", s));
 
   // Flirty good-morning message, written fresh every day.
   const todays = db.prepare("SELECT title,start FROM events WHERE substr(start,1,10)=? ORDER BY start").all(t);
