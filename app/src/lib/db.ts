@@ -10,6 +10,7 @@ const g = globalThis as unknown as { __db?: Database.Database };
 
 function open() {
   const db = new Database(path.join(DATA_DIR, "app.db"));
+  db.pragma("busy_timeout = 10000");
   db.pragma("journal_mode = WAL");
   db.exec(`
     CREATE TABLE IF NOT EXISTS events (

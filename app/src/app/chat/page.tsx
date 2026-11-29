@@ -13,9 +13,11 @@ export default function Chat() {
   const end = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    fetch("/api/chat").then((r) => r.json()).then((rows) => setMsgs(rows.length ? rows : [{ role: "assistant", text: "Hey gorgeous 😌 What are we doing today - a story, a plan, or just gossip?" }]));
+    fetch("/api/chat").then((r) => r.json()).then((rows) => setMsgs(rows.length ? rows : [{ role: "assistant", text: "Hey gorgeous 😌 Your boyfriend made me just to tell you you look cute today. Also: story, plan, or gossip?" }]));
   }, []);
-  useEffect(() => end.current?.scrollIntoView({ behavior: "smooth" }), [msgs, busy]);
+  useEffect(() => {
+    end.current?.scrollIntoView({ behavior: "smooth" });
+  }, [msgs, busy]);
 
   async function send(e: React.FormEvent) {
     e.preventDefault();

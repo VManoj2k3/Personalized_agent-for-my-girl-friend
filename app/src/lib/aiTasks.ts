@@ -173,3 +173,48 @@ Give 3 story ideas for today, a post plan for the next 7 days (3-4 posts), and 3
     "medium",
   );
 }
+
+// ---------- Photo dump -> post plan ----------
+export async function planFromDump(files: string[], wish?: string) {
+  const presets = allPresets();
+  const schema = z.object({
+    posts: z.array(
+      z.object({
+        type: z.enum(["single", "carousel"]),
+        photo_numbers: z.array(z.number()).describe("1-based photo numbers, in slide order (carousel 2-10 photos)"),
+        preset: z.enum(presets.map((p) => p.id) as [string, ...string[]]),
+        layout: z.enum(["full", "framed"]),
+        overlay_text: z.string().describe("usually empty for feed posts"),
+        caption: z.string(),
+        hashtags: z.array(z.string()),
+        post_when: z.string().describe("suggested day/time this week"),
+        why: z.string(),
+      }),
+    ),
+    stories: z.array(z.object({ photo_number: z.number(), preset: z.enum(presets.map((p) => p.id) as [string, ...string[]]), layout: z.enum(["full", "polaroid", "framed"]), overlay_text: z.string() })).describe("leftover good photos better as stories"),
+    skipped: z.array(z.object({ photo_number: z.number(), reason: z.string() })).describe("blurry, duplicates, unflattering, private (documents, screenshots)"),
+    note: z.string().describe("short sweet note to her"),
+  });
+  const content: Anthropic.Beta.BetaContentBlockParam[] = [];
+  files.forEach((f, i) => content.push({ type: "text", text: `Photo ${i + 1}:` }, image(f)));
+  content.push({
+    type: "text",
+    text: `These are raw photos from Varsha's phone. Curate them like her inspiration would: pick only the best, flattering, on-aesthetic shots; group related ones into carousels (photo dumps are popular), make strong single posts, send leftovers to stories, skip the rest. Never post screenshots, documents or anything that looks private. Presets: ${presets.map((p) => `${p.id} (${p.label})`).join(", ")}. Follow the style guide.${wish ? ` Her wish: ${wish}` : ""}`,
+  });
+  return structured(schema, content, "medium");
+}
+
+// ---------- Daily flirty push message ----------
+export async function flirtyLine(context: string): Promise<string> {
+  const res = await client.beta.messages.create({
+    model: MODEL,
+    max_tokens: 2000,
+    output_config: { effort: "low" },
+    system: systemBlocks(),
+    messages: [{ role: "user", content: `Write ONE flirty, sweet push notification for Varsha (max 120 characters, 1 emoji, no quotes). Context: ${context}` }],
+    ...FALLBACK,
+  });
+  const text = res.content.filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text").map((b) => b.text).join("").trim();
+  if (res.stop_reason === "refusal" || !text) throw new Error("no line");
+  return text.slice(0, 160);
+}

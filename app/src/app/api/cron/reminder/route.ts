@@ -3,6 +3,7 @@ import { db, today, getKV } from "@/lib/db";
 import { notifyAll } from "@/lib/push";
 import { igConfigured, liveStories } from "@/lib/instagram";
 import { budgetStatus, SKIN_INTERVAL_DAYS } from "@/lib/budget";
+import { flirtyLine } from "@/lib/aiTasks";
 
 // Two daily jobs, call from any free cron service:
 //   08:30 Berlin  GET /api/cron/reminder?key=CRON_SECRET&job=morning   (deadlines, skincare, budget, date countdown)
@@ -65,6 +66,17 @@ async function morning() {
     if (days === 0) notes.push({ title: "Date day 💕", body: `It's today! ${nd.plan ?? ""}`.trim(), url: "/" });
     else if (days === 1) notes.push({ title: "Tomorrow 💕", body: "Your date is tomorrow - outfit check?", url: "/wardrobe" });
   }
+
+  // Flirty good-morning message, written fresh every day.
+  const todays = db.prepare("SELECT title,start FROM events WHERE substr(start,1,10)=? ORDER BY start").all(t);
+  const fallback = ["Good morning, bangaram ☀️ The sun is up, but you're still the brightest thing in Regensburg.", "Wake up, chinni 💕 Someone's boyfriend is very lucky today. (It's him.)", "Good morning, my Tirupati laddu 🍯 Go be cute and productive, in that order."];
+  let gm = fallback[new Date().getDate() % fallback.length];
+  try {
+    gm = await flirtyLine(`Good-morning message. Today ${t}. Her plans today: ${JSON.stringify(todays)}.`);
+  } catch (e) {
+    console.error("flirty line failed", e);
+  }
+  notes.unshift({ title: "Good morning 💌", body: gm, url: "/chat" });
 
   let sent = 0;
   for (const n of notes) sent += await notifyAll(n.title, n.body, n.url);

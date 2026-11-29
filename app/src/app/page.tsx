@@ -82,7 +82,7 @@ export default function Home() {
       <div className="grid grid-cols-3 gap-3 text-center text-sm">
         <Link href="/ideas" className="card">💡<br />Ideas</Link>
         <Link href="/wardrobe" className="card">👗<br />Outfit</Link>
-        <Link href="/grid" className="card">🔲<br />Grid</Link>
+        <Link href="/dump" className="card">🗂️<br />Dump</Link>
       </div>
     </div>
   );

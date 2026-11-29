@@ -2,6 +2,7 @@ import Link from "next/link";
 
 const ITEMS = [
   { href: "/style", icon: "🎨", title: "Style reference", sub: "Teach me @bhavanachowdaryy's look" },
+  { href: "/dump", icon: "🗂️", title: "Photo dump → posts", sub: "Select lots of photos, get ready-made posts" },
   { href: "/ideas", icon: "💡", title: "Ideas", sub: "Stories today, posts this week, trending reels" },
   { href: "/grid", icon: "🔲", title: "Grid preview", sub: "Plan your feed + best time to post" },
   { href: "/wardrobe", icon: "👗", title: "Wardrobe", sub: "What should I wear? Try it on" },
