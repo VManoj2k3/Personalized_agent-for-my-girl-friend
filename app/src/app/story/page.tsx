@@ -1,10 +1,10 @@
 "use client";
 import { useState } from "react";
 import StoryCanvas from "@/components/StoryCanvas";
-import { STORY_PRESETS } from "@/lib/storyPresets";
+import { usePresets } from "@/lib/usePresets";
 import type { Layout, Format } from "@/lib/storyRender";
 
-type Style = { preset: string; layout: Layout; overlay_text: string; caption: string; hashtags: string[]; music_idea: string; why: string };
+type Style = { preset: string; layout: Layout; overlay_text: string; caption: string; hashtags: string[]; music_idea: string; pose_or_reshoot_tip: string; why: string };
 
 export default function Studio() {
   const [format, setFormat] = useState<Format>("story");
@@ -16,6 +16,7 @@ export default function Studio() {
   const [wish, setWish] = useState("");
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
+  const presets = usePresets();
 
   async function onPick(f: File) {
     setSrc(URL.createObjectURL(f));
@@ -42,6 +43,7 @@ export default function Studio() {
   return (
     <div className="space-y-4">
       <h1 className="title">Story & Post Studio</h1>
+      <p className="text-xs text-muted">★ looks are learned from your inspiration in More → Style reference.</p>
       <div className="flex gap-2">
         {(["story", "post"] as Format[]).map((f) => (
           <button key={f} className={`chip ${format === f ? "chip-on" : ""}`} onClick={() => setFormat(f)}>
@@ -62,7 +64,7 @@ export default function Studio() {
       {src && (
         <>
           <div className="flex gap-2 overflow-x-auto pb-1">
-            {STORY_PRESETS.map((p) => (
+            {presets.map((p) => (
               <button key={p.id} className={`chip ${preset === p.id ? "chip-on" : ""}`} onClick={() => setPreset(p.id)}>{p.label}</button>
             ))}
           </div>
@@ -82,6 +84,7 @@ export default function Studio() {
           <p><b>Caption:</b> {style.caption}</p>
           <p className="text-accent">{style.hashtags.map((h) => (h.startsWith("#") ? h : "#" + h)).join(" ")}</p>
           <p><b>Music:</b> {style.music_idea}</p>
+          <p><b>Next shot tip:</b> {style.pose_or_reshoot_tip}</p>
           <button className="btn-ghost" onClick={() => navigator.clipboard.writeText(`${style.caption}\n\n${style.hashtags.map((h) => (h.startsWith("#") ? h : "#" + h)).join(" ")}`)}>Copy caption</button>
         </div>
       )}

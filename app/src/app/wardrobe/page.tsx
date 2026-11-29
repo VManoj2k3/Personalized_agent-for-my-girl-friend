@@ -12,9 +12,19 @@ export default function Wardrobe() {
   const [mood, setMood] = useState("");
   const [res, setRes] = useState<Outfits>();
   const [busy, setBusy] = useState(false);
+  const [me, setMe] = useState<{ id: number; file: string }[]>([]);
+  const [tryon, setTryon] = useState<Record<number, { busy?: boolean; file?: string; error?: string }>>({});
 
   const load = () => fetch("/api/wardrobe").then((r) => r.json()).then(setItems);
-  useEffect(() => { load(); }, []);
+  const loadMe = () => fetch("/api/me-photos").then((r) => r.json()).then(setMe);
+  useEffect(() => { load(); loadMe(); }, []);
+
+  async function preview(i: number, ids: number[]) {
+    setTryon((t) => ({ ...t, [i]: { busy: true } }));
+    const r = await fetch("/api/tryon", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ item_ids: ids }) });
+    const j = await r.json();
+    setTryon((t) => ({ ...t, [i]: r.ok ? { file: j.file } : { error: j.error } }));
+  }
 
   async function upload(files: FileList) {
     setUploading(files.length);
@@ -59,10 +69,28 @@ export default function Wardrobe() {
               </div>
               <p className="text-sm text-muted">{o.why}</p>
               <p className="text-sm">💡 {o.styling_tip}</p>
+              <button className="btn-ghost" disabled={tryon[i]?.busy} onClick={() => preview(i, o.item_ids)}>{tryon[i]?.busy ? "Dressing you up… (~20s)" : "👀 Preview on me"}</button>
+              {tryon[i]?.file && <img src={`/api/files/${tryon[i].file}`} alt="try-on" className="w-full rounded-xl" />}
+              {tryon[i]?.error && <p className="text-xs text-accent">{tryon[i].error}</p>}
             </div>
           ))}
         </div>
       )}
+      <div className="card space-y-2">
+        <b className="text-sm">My photos (for try-on)</b>
+        <p className="text-xs text-muted">1–2 clear full-body photos, plain background, good light. The newest one is used.</p>
+        <div className="flex gap-2 overflow-x-auto">
+          {me.map((p) => (
+            <div key={p.id} className="relative shrink-0">
+              <img src={`/api/files/${p.file}`} alt="" className="h-28 w-20 rounded-lg object-cover" />
+              <button className="absolute right-0.5 top-0.5 rounded-full bg-black/50 px-1 text-[10px] text-white" onClick={async () => { await fetch(`/api/me-photos?id=${p.id}`, { method: "DELETE" }); loadMe(); }}>✕</button>
+            </div>
+          ))}
+          <label className="flex h-28 w-20 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-dashed border-line text-2xl text-muted">＋
+            <input type="file" accept="image/*" className="hidden" onChange={async (e) => { if (!e.target.files?.[0]) return; const fd = new FormData(); fd.append("image", e.target.files[0]); await fetch("/api/me-photos", { method: "POST", body: fd }); loadMe(); }} />
+          </label>
+        </div>
+      </div>
       <label className="card flex items-center justify-center gap-2 border-dashed cursor-pointer text-sm text-muted">
         ＋ Add clothes (select many)
         <input type="file" accept="image/*" multiple className="hidden" onChange={(e) => e.target.files && upload(e.target.files)} />

@@ -8,8 +8,13 @@ export default function Expenses() {
   const [month, setMonth] = useState(() => new Date().toLocaleDateString("en-CA").slice(0, 7));
   const [data, setData] = useState<Data>();
   const [form, setForm] = useState({ amount: "", category: "food_out", note: "" });
+  const [budgets, setBudgets] = useState<{ category: string; monthly: number; spent: number; pct: number }[]>([]);
+  const [bForm, setBForm] = useState({ category: "food_out", monthly: "" });
 
-  const load = useCallback(() => { fetch(`/api/expenses?month=${month}`).then((r) => r.json()).then(setData); }, [month]);
+  const load = useCallback(() => {
+    fetch(`/api/expenses?month=${month}`).then((r) => r.json()).then(setData);
+    fetch("/api/budgets").then((r) => r.json()).then(setBudgets);
+  }, [month]);
   useEffect(load, [load]);
 
   async function add(e: React.FormEvent) {
@@ -41,6 +46,21 @@ export default function Expenses() {
           ))}
           {data?.totals.filter((t) => t.currency !== "EUR").map((t) => <p key={t.category + t.currency} className="text-xs text-muted">{t.category}: {t.total} {t.currency}</p>)}
         </div>
+      </div>
+      <div className="card space-y-2">
+        <b className="text-sm">Monthly budgets</b>
+        {budgets.map((b) => (
+          <div key={b.category} className="text-xs">
+            <div className="flex justify-between"><span>{b.category.replace("_", " ")}</span><span>€{b.spent} / €{b.monthly}</span></div>
+            <div className="h-2 rounded bg-line"><div className={`h-2 rounded ${b.pct >= 100 ? "bg-red-400" : b.pct >= 80 ? "bg-amber-400" : "bg-emerald-400"}`} style={{ width: `${Math.min(100, b.pct)}%` }} /></div>
+          </div>
+        ))}
+        <div className="flex gap-2">
+          <select className="input" value={bForm.category} onChange={(e) => setBForm({ ...bForm, category: e.target.value })}>{CATS.map((c) => <option key={c} value={c}>{c.replace("_", " ")}</option>)}</select>
+          <input className="input w-24" inputMode="decimal" placeholder="€/month" value={bForm.monthly} onChange={(e) => setBForm({ ...bForm, monthly: e.target.value })} />
+          <button className="btn-ghost" onClick={async () => { await fetch("/api/budgets", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(bForm) }); setBForm({ ...bForm, monthly: "" }); load(); }}>Set</button>
+        </div>
+        <p className="text-[11px] text-muted">Set 0 to remove. You get a nudge at 80%.</p>
       </div>
       <form onSubmit={add} className="card space-y-2">
         <div className="flex gap-2">

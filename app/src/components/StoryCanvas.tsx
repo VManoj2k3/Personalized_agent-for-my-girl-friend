@@ -1,16 +1,19 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
 import { renderStory, type Layout, type Format } from "@/lib/storyRender";
+import { usePresets } from "@/lib/usePresets";
+import { findPreset } from "@/lib/storyPresets";
 
 /** Live preview of a styled story/post with download + optional Instagram publish. */
 export default function StoryCanvas({ src, preset, layout, text, format = "story", allowPublish = true }: { src: string; preset: string; layout: Layout; text?: string; format?: Format; allowPublish?: boolean }) {
   const ref = useRef<HTMLCanvasElement>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
+  const presets = usePresets();
 
   useEffect(() => {
-    if (ref.current) renderStory(ref.current, src, preset, layout, text, format).catch(() => setMsg("Could not load image"));
-  }, [src, preset, layout, text, format]);
+    if (ref.current) renderStory(ref.current, src, findPreset(presets, preset), layout, text, format).catch(() => setMsg("Could not load image"));
+  }, [src, preset, layout, text, format, presets]);
 
   const blob = () => new Promise<Blob>((res) => ref.current!.toBlob((b) => res(b!), "image/jpeg", 0.92));
 

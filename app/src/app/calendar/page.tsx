@@ -2,8 +2,8 @@
 import { useCallback, useEffect, useState } from "react";
 
 type Ev = { id?: number; title: string; start: string; end?: string | null; category: string; notes?: string | null };
-const CATS = ["class", "gym", "social", "work", "other"];
-const COLOR: Record<string, string> = { class: "bg-sky-200", gym: "bg-emerald-200", social: "bg-pink-200", work: "bg-amber-200", other: "bg-stone-200" };
+const CATS = ["class", "exam", "deadline", "gym", "social", "date", "work", "other"];
+const COLOR: Record<string, string> = { class: "bg-sky-200", exam: "bg-red-200", deadline: "bg-orange-200", gym: "bg-emerald-200", social: "bg-violet-200", date: "bg-pink-200", work: "bg-amber-200", other: "bg-stone-200" };
 
 const ymd = (d: Date) => d.toLocaleDateString("en-CA");
 function weekStart(d: Date) {

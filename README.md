@@ -1,47 +1,68 @@
 # Varsha's Studio
 
-A personal AI app (installable on iPhone as a web app) built for Varsha: Instagram story/post styling, a flirty assistant in chat, calendar, expenses, wardrobe, health, and content ideas.
+A personal AI app (installable on iPhone as a home-screen app) built for Varsha: Instagram stories and posts in her inspiration's style, a flirty assistant, timetable, expenses with budgets, wardrobe with try-on, gym and skincare log, memory jar, and reminders.
 
-The code lives in [`app/`](app/) (Next.js + SQLite + Claude API).
+Code: [`app/`](app/) (Next.js + SQLite + Claude API, optional Gemini for image generation).
 
-## Features: status
+## Features
 
-| # | Feature | Status |
+| Area | What it does | Needs |
 |---|---|---|
-| 1 | Raw photo → Pinterest-style story (9:16), save/share, post to IG with her confirmation | ✅ Works (AI picks look/text/caption; rendering runs on her phone) |
-| 1b | Evening reminder if no story posted today | ✅ Push notification + IG check. Needs VAPID keys + a daily cron hit |
-| 1c | Read her IG follower/post counts | ✅ Needs Instagram API setup (below) |
-| 2 | Feed posts in her inspiration's style (4:5) + caption, hashtags, music | ✅ Style notes in `app/src/lib/profile.ts` must be filled in from the reference profile |
-| 3 | Chat: send photos, ask for edits, ask anything, flirty persona | ✅ Edits = choosing a look from the presets (not generative editing yet) |
-| 4 | Timetable: tell the chat or edit by hand | ✅ |
-| 5 | Story ideas today, post plan this week, reel ideas | ✅ No live trend data yet (see roadmap) |
-| 6 | Expenses: tell the chat "spent €12 on lunch" | ✅ |
-| 7 | Wardrobe: upload clothes, AI tags them, outfit suggestions from calendar + mood | ✅ |
-| 7b | Virtual try-on preview ("how I'd look") | ❌ Not built: needs an image-generation model (not Claude) |
-| 8 | Health: steps from iPhone, suggestions | ✅ Steps come in through an iOS Shortcut (a web app can't read Apple Health) |
-| — | Weekend plan from mood | ✅ Through chat |
+| Style reference | Upload 10–20 screenshots of @bhavanachowdaryy's posts/stories → AI writes a style guide + creates ★ colour filters that copy her grading | Anthropic key |
+| Story & Post Studio | Raw photo → 9:16 story or 4:5 post, AI picks look/text/caption/hashtags/music; save, share, or post to IG after she confirms | Anthropic key (IG optional) |
+| Chat | Send photos, ask for edits, ask anything; saves events, expenses, budgets, workouts, skincare, memories, next date | Anthropic key; Gemini for real photo edits |
+| Ideas | Stories today, posts this week, reels, using a live web search for what's trending | Anthropic key |
+| Grid preview + best time to post | Plan how new posts sit on her profile; engagement by day/hour from her own posts | IG connection for live grid/insights |
+| Timetable | Classes, exams, deadlines, gym, dates; edit by hand or via chat | – |
+| Expenses + budgets | "spent €12 on lunch" in chat; monthly budgets with 80% alerts | – |
+| Wardrobe | Upload clothes (auto-tagged), outfit ideas from calendar + mood, **Preview on me** try-on | Gemini key for try-on |
+| Gym & Glow | McFit tracker (goal 3/week), Dr. Pen log with next-session reminder | – |
+| Memory jar | Your photos together; one shows on her home screen each day | – |
+| Next date countdown, birthday mode | Home screen | – |
+| Reminders (push) | 19:00 story nudge; 08:30 deadlines, skincare due, budget alerts, date tomorrow | VAPID keys + free cron |
+
+## Keys
+
+- **Anthropic (`ANTHROPIC_API_KEY`)**: all the thinking, text and vision. It **cannot create images**.
+- **Google Gemini (`GEMINI_API_KEY`)**: only for try-on and real photo edits (remove people, change background). Get one at https://aistudio.google.com/apikey. Google's free-tier limits for image models change often; expect small per-image costs.
+- Put keys only in `app/.env.local` on the server. Never commit them or paste them in chats.
 
 ## Run locally
 
 ```bash
 cd app
-cp .env.example .env.local   # fill in ANTHROPIC_API_KEY and APP_PASSWORD at minimum
+cp .env.example .env.local   # fill ANTHROPIC_API_KEY and APP_PASSWORD at minimum
 npm install
 npm run dev
 ```
 
-Open http://localhost:3000. On iPhone: open the deployed URL in Safari → Share → **Add to Home Screen** (push notifications only work from the home-screen app, iOS 16.4+).
+## Free hosting: Oracle Cloud Always Free
 
-## Deploy
+The app needs an always-on server with a disk (photos + database), so free "serverless" hosts (Vercel, Render free) don't fit. Oracle's Always Free ARM VM costs €0 (needs a card for sign-up; pick Frankfurt region).
 
-It needs a server with a persistent disk (SQLite + uploaded photos in `app/data/`), so **not** Vercel serverless. Options: a small VPS (Hetzner, about €4/month, in Germany), Railway or Fly.io with a volume. Set the env vars from `.env.example`. Then point a free cron (e.g. cron-job.org) at
-`https://YOUR-APP/api/cron/reminder?key=CRON_SECRET` daily at 19:00 Europe/Berlin.
+1. Create an Oracle Cloud account → Compute → Create instance → Ampere (ARM) shape, Ubuntu, "Always Free eligible". Open ports 80 and 443 in the VCN security list.
+2. Get a free domain at https://www.duckdns.org (e.g. `varsha.duckdns.org`) pointing to the VM's public IP.
+3. On the VM:
+   ```bash
+   sudo apt update && sudo apt install -y docker.io docker-compose-v2 git
+   git clone <this repo> && cd <repo>/app
+   cp .env.example .env.local && nano .env.local
+   sudo DOMAIN=varsha.duckdns.org docker compose up -d --build
+   ```
+   Caddy gets the HTTPS certificate automatically.
+4. Reminders: at https://cron-job.org (free) add two jobs (Europe/Berlin):
+   - 08:30 `https://varsha.duckdns.org/api/cron/reminder?key=CRON_SECRET&job=morning`
+   - 19:00 `https://varsha.duckdns.org/api/cron/reminder?key=CRON_SECRET&job=evening`
+5. Push keys: `npx web-push generate-vapid-keys` → put in `.env.local`, restart.
+6. On her iPhone: Safari → the URL → Share → **Add to Home Screen** → open it → Settings → Turn on notifications.
+7. Backups: copy `app/data/` somewhere now and then (it holds every photo and record).
 
-## Instagram setup (needed for auto-posting + stats)
+Oracle may reclaim Always Free VMs that sit idle for long; daily use plus the cron jobs keeps it active.
 
-1. Switch her account to **Professional → Creator** (free, in the Instagram app).
-2. Create a Meta developer app → add the **Instagram** product → "API setup with Instagram login".
-3. Add her account as an Instagram tester, generate a long-lived token with `instagram_business_basic` and `instagram_business_content_publish`.
-4. Set `IG_USER_ID`, `IG_ACCESS_TOKEN`, `PUBLIC_BASE_URL`. Long-lived tokens expire after 60 days; refresh them.
+## Instagram setup (auto-posting stories + stats + grid)
 
-Limits: the API can publish image stories but **cannot add stickers, music, or links** to them. It cannot read another creator's stats with this login type.
+1. Switch her account to **Professional → Creator** (free).
+2. Meta developer app → add **Instagram** → "API setup with Instagram login"; add her as tester; generate a long-lived token with `instagram_business_basic` and `instagram_business_content_publish`.
+3. Set `IG_USER_ID`, `IG_ACCESS_TOKEN`. Tokens expire after 60 days; refresh them.
+
+Limits: API-posted stories are plain images (no music, stickers or links). It cannot read other creators' accounts with this login type.

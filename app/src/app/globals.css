@@ -37,7 +37,7 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 .card { @apply bg-card rounded-2xl border border-line p-4 shadow-sm; }
-.btn { @apply inline-flex items-center justify-center gap-2 rounded-full bg-accent text-white px-4 py-2 text-sm font-medium active:scale-95 transition disabled:opacity-50; }
+.btn { @apply whitespace-nowrap inline-flex items-center justify-center gap-2 rounded-full bg-accent text-white px-4 py-2 text-sm font-medium active:scale-95 transition disabled:opacity-50; }
 .btn-ghost { @apply inline-flex items-center justify-center gap-2 rounded-full border border-line px-4 py-2 text-sm active:scale-95 transition disabled:opacity-50; }
 .input { @apply w-full rounded-xl border border-line bg-card px-3 py-2 text-sm outline-none focus:border-accent; }
 .chip { @apply rounded-full border border-line px-3 py-1 text-xs whitespace-nowrap; }

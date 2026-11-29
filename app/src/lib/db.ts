@@ -28,11 +28,6 @@ function open() {
       note TEXT,
       date TEXT NOT NULL            -- YYYY-MM-DD
     );
-    CREATE TABLE IF NOT EXISTS steps (
-      date TEXT PRIMARY KEY,        -- YYYY-MM-DD
-      steps INTEGER NOT NULL,
-      source TEXT DEFAULT 'manual'
-    );
     CREATE TABLE IF NOT EXISTS wardrobe (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       file TEXT NOT NULL,
@@ -54,6 +49,39 @@ function open() {
       date TEXT PRIMARY KEY,        -- day she posted a story (from app or IG check)
       source TEXT
     );
+    CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS style_refs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      file TEXT NOT NULL,
+      kind TEXT NOT NULL DEFAULT 'post' -- post | story
+    );
+    CREATE TABLE IF NOT EXISTS gym_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      date TEXT NOT NULL,
+      type TEXT NOT NULL,           -- strength | cardio | class | walk | yoga | other
+      minutes INTEGER,
+      notes TEXT
+    );
+    CREATE TABLE IF NOT EXISTS skincare (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      date TEXT NOT NULL,
+      treatment TEXT NOT NULL,      -- e.g. dr_pen, peel, facial, other
+      needle_mm REAL,
+      notes TEXT
+    );
+    CREATE TABLE IF NOT EXISTS budgets (category TEXT PRIMARY KEY, monthly REAL NOT NULL);
+    CREATE TABLE IF NOT EXISTS memories (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      file TEXT NOT NULL,
+      caption TEXT,
+      date TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS my_photos (id INTEGER PRIMARY KEY AUTOINCREMENT, file TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS planned_posts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      file TEXT NOT NULL,
+      position INTEGER NOT NULL DEFAULT 0
+    );
     CREATE TABLE IF NOT EXISTS push_subs (
       endpoint TEXT PRIMARY KEY,
       json TEXT NOT NULL
@@ -67,4 +95,12 @@ export const db = g.__db ?? (g.__db = open());
 export function today() {
   // Local date in Germany, where she lives.
   return new Date().toLocaleDateString("en-CA", { timeZone: "Europe/Berlin" });
+}
+
+export function getKV<T>(key: string, fallback: T): T {
+  const r = db.prepare("SELECT value FROM kv WHERE key=?").get(key) as { value: string } | undefined;
+  return r ? (JSON.parse(r.value) as T) : fallback;
+}
+export function setKV(key: string, value: unknown) {
+  db.prepare("INSERT INTO kv (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value").run(key, JSON.stringify(value));
 }

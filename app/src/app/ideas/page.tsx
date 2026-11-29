@@ -5,6 +5,7 @@ type Ideas = {
   story_today: { idea: string; how: string; text_overlay: string }[];
   posts_this_week: { day: string; concept: string; shot_list: string; caption: string }[];
   reels: { hook: string; concept: string; audio_style: string; why_it_reaches: string }[];
+  trend_notes: string[];
 };
 
 export default function IdeasPage() {
@@ -30,11 +31,14 @@ export default function IdeasPage() {
       <h1 className="title">Content ideas</h1>
       <div className="card space-y-2">
         <input className="input" placeholder="How are you feeling today?" value={mood} onChange={(e) => setMood(e.target.value)} />
-        <button className="btn w-full" onClick={go} disabled={busy}>{busy ? "Brainstorming… (takes ~30s)" : "Give me ideas 💡"}</button>
+        <button className="btn w-full" onClick={go} disabled={busy}>{busy ? "Checking what's trending… (about a minute)" : "Give me ideas 💡"}</button>
         {err && <p className="text-sm text-accent">{err}</p>}
       </div>
       {data && (
         <>
+          {data.trend_notes?.length > 0 && (
+            <div className="card text-sm"><b>Trending now 📈</b><ul className="list-disc pl-5 text-muted">{data.trend_notes.map((t, i) => <li key={i}>{t}</li>)}</ul></div>
+          )}
           <section className="space-y-2">
             <h2 className="font-serif text-lg">Story today</h2>
             {data.story_today.map((s, i) => <div key={i} className="card text-sm"><b>{s.idea}</b><p className="text-muted">{s.how}</p><p className="italic">“{s.text_overlay}”</p></div>)}

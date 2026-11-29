@@ -1,11 +1,14 @@
 import Link from "next/link";
 
 const ITEMS = [
-  { href: "/ideas", icon: "💡", title: "Ideas", sub: "Stories today, posts this week, reels" },
-  { href: "/wardrobe", icon: "👗", title: "Wardrobe", sub: "What should I wear?" },
-  { href: "/expenses", icon: "💶", title: "Expenses", sub: "Where did my money go" },
-  { href: "/health", icon: "🏃‍♀️", title: "Health", sub: "Steps, gym & glow" },
-  { href: "/settings", icon: "⚙️", title: "Settings", sub: "Notifications, Instagram, iPhone steps" },
+  { href: "/style", icon: "🎨", title: "Style reference", sub: "Teach me @bhavanachowdaryy's look" },
+  { href: "/ideas", icon: "💡", title: "Ideas", sub: "Stories today, posts this week, trending reels" },
+  { href: "/grid", icon: "🔲", title: "Grid preview", sub: "Plan your feed + best time to post" },
+  { href: "/wardrobe", icon: "👗", title: "Wardrobe", sub: "What should I wear? Try it on" },
+  { href: "/expenses", icon: "💶", title: "Expenses", sub: "Spending & budgets" },
+  { href: "/wellness", icon: "🏋️‍♀️", title: "Gym & Glow", sub: "McFit tracker, Dr. Pen log" },
+  { href: "/memories", icon: "🫙", title: "Memory jar", sub: "Our photos & moments" },
+  { href: "/settings", icon: "⚙️", title: "Settings", sub: "Notifications, Instagram, next date" },
 ];
 
 export default function More() {

@@ -1,5 +1,5 @@
 "use client";
-import { presetById } from "./storyPresets";
+import type { StoryPreset } from "./storyPresets";
 
 export type Layout = "full" | "polaroid" | "framed";
 export type Format = "story" | "post";
@@ -21,9 +21,8 @@ function cover(ctx: CanvasRenderingContext2D, img: HTMLImageElement, x: number, 
 }
 
 /** Render a 1080x1920 story to a canvas. */
-export async function renderStory(canvas: HTMLCanvasElement, src: string, presetId: string, layout: Layout, text?: string, format: Format = "story") {
+export async function renderStory(canvas: HTMLCanvasElement, src: string, p: StoryPreset, layout: Layout, text?: string, format: Format = "story") {
   const W = 1080, H = format === "post" ? 1350 : 1920;
-  const p = presetById(presetId);
   const img = await loadImage(src);
   canvas.width = W; canvas.height = H;
   const ctx = canvas.getContext("2d")!;

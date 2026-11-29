@@ -5,7 +5,7 @@ import { saveUpload } from "@/lib/files";
 import { chat } from "@/lib/ai";
 
 export const runtime = "nodejs";
-export const maxDuration = 120;
+export const maxDuration = 180;
 
 export async function GET() {
   const rows = db.prepare("SELECT id,role,text,image,created_at FROM chat ORDER BY id DESC LIMIT 100").all().reverse();
@@ -23,7 +23,7 @@ export async function POST(req: Request) {
   if (!process.env.ANTHROPIC_API_KEY) return NextResponse.json({ error: "AI key missing - set ANTHROPIC_API_KEY on the server.", image }, { status: 500 });
   try {
     const reply = await chat();
-    db.prepare("INSERT INTO chat (role,text) VALUES ('assistant',?)").run(reply.text);
+    db.prepare("INSERT INTO chat (role,text,image) VALUES ('assistant',?,?)").run(reply.text, reply.generated ?? null);
     return NextResponse.json({ ...reply, image });
   } catch (e) {
     const msg =

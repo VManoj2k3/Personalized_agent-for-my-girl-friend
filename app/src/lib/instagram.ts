@@ -30,9 +30,9 @@ export async function liveStories() {
 }
 
 export async function recentMedia(limit = 12) {
-  const r = await ig<{ data: { id: string; caption?: string; media_type: string; media_url?: string; permalink: string; timestamp: string; like_count?: number; comments_count?: number }[] }>(
+  const r = await ig<{ data: { id: string; caption?: string; media_type: string; media_url?: string; thumbnail_url?: string; permalink: string; timestamp: string; like_count?: number; comments_count?: number }[] }>(
     `/${process.env.IG_USER_ID}/media`,
-    { params: { fields: "id,caption,media_type,media_url,permalink,timestamp,like_count,comments_count", limit: String(limit) } },
+    { params: { fields: "id,caption,media_type,media_url,thumbnail_url,permalink,timestamp,like_count,comments_count", limit: String(limit) } },
   );
   return r.data;
 }

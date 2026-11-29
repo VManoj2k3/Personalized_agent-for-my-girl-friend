@@ -2,42 +2,97 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
-import { client, MODEL, FALLBACK, PERSONA } from "./ai";
+import { client, MODEL, FALLBACK, systemBlocks } from "./ai";
 import { readBase64 } from "./files";
-import { STORY_PRESETS } from "./storyPresets";
-import { db, today } from "./db";
+import { allPresets } from "./presets";
+import { db, today, setKV } from "./db";
+import { PROFILE } from "./profile";
 
-async function structured<T extends z.ZodType>(schema: T, content: Anthropic.Beta.BetaContentBlockParam[], effort: "low" | "medium" = "low"): Promise<z.infer<T>> {
-  const res = await client.beta.messages.parse({
+async function structured<T extends z.ZodType>(schema: T, content: Anthropic.Beta.BetaContentBlockParam[], effort: "low" | "medium" | "high" = "low"): Promise<z.infer<T>> {
+  const stream = client.beta.messages.stream({
     model: MODEL,
-    max_tokens: 16000,
+    max_tokens: 32000,
     output_config: { effort, format: betaZodOutputFormat(schema) },
-    system: [{ type: "text", text: PERSONA, cache_control: { type: "ephemeral" } }],
+    system: systemBlocks(),
     messages: [{ role: "user", content }],
     ...FALLBACK,
   });
-  if (res.stop_reason === "refusal" || !res.parsed_output) throw new Error("AI could not produce a result");
-  return res.parsed_output as z.infer<T>;
+  const res = await stream.finalMessage();
+  if (res.stop_reason === "refusal") throw new Error("AI declined");
+  const text = res.content.filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text").map((b) => b.text).join("");
+  return schema.parse(JSON.parse(text));
 }
 
 const image = (file: string): Anthropic.Beta.BetaContentBlockParam => ({ type: "image", source: { type: "base64", ...readBase64(file) } });
 
-// ---------- Feature 1/2: story & post styling ----------
-export const StyleSchema = z.object({
-  preset: z.enum(STORY_PRESETS.map((p) => p.id) as [string, ...string[]]),
-  layout: z.enum(["full", "polaroid", "framed"]),
-  overlay_text: z.string().describe("max ~5 words, aesthetic, or empty string"),
-  caption: z.string().describe("Instagram caption in her voice"),
-  hashtags: z.array(z.string()),
-  music_idea: z.string().describe("song/mood suggestion for the story or reel"),
-  why: z.string().describe("one line on why this look suits the photo and her feed"),
+// ---------- Learn Bhavana's style from reference screenshots ----------
+const LookSchema = z.object({
+  id: z.string().describe("snake_case id starting with ref_, e.g. ref_warm_cafe"),
+  label: z.string().describe("2-3 word name"),
+  brightness: z.number().describe("CSS filter, 0.7-1.3, 1 = unchanged"),
+  contrast: z.number().describe("0.7-1.3"),
+  saturate: z.number().describe("0-1.5"),
+  sepia: z.number().describe("0-0.5"),
+  hue_rotate_deg: z.number().describe("-20 to 20"),
+  tint_rgba: z.string().describe("overlay colour like rgba(255,200,150,0.12)"),
+  blend: z.enum(["soft-light", "overlay", "screen", "multiply"]),
+  grain: z.number().describe("0-0.4"),
+  vignette: z.number().describe("0-0.5"),
+  font_family: z.enum(["serif", "serif-italic", "sans", "script"]),
+  text_color: z.string().describe("hex"),
 });
+export const StyleGuideSchema = z.object({
+  summary: z.string(),
+  colour_palette: z.array(z.string()),
+  lighting: z.string(),
+  composition_and_poses: z.array(z.string()),
+  outfits_and_styling: z.array(z.string()),
+  story_formats: z.array(z.string()).describe("recurring story types and text/sticker styles"),
+  post_formats: z.array(z.string()),
+  caption_voice: z.string(),
+  hashtag_and_tagging_habits: z.string(),
+  grid_consistency_rules: z.array(z.string()),
+  how_varsha_can_adapt_it: z.array(z.string()).describe("keep her own personality, Germany/student/Indian-abroad angle"),
+  presets: z.array(LookSchema).describe("3-5 colour looks that reproduce the grading seen in the references"),
+});
+
+export async function analyzeStyle() {
+  const refs = db.prepare("SELECT file, kind FROM style_refs ORDER BY id DESC LIMIT 20").all() as { file: string; kind: string }[];
+  if (refs.length === 0) throw new Error("Upload some reference screenshots first");
+  const content: Anthropic.Beta.BetaContentBlockParam[] = [];
+  refs.forEach((r, i) => {
+    content.push({ type: "text", text: `Reference ${i + 1} (${r.kind}):` }, image(r.file));
+  });
+  content.push({
+    type: "text",
+    text: `These are screenshots of ${PROFILE.inspiration.name}'s Instagram posts and stories. Reverse-engineer her visual style precisely: colour grading, light, framing, poses, outfits, text styles, caption voice, grid rules. Then translate the grading into numeric presets for a canvas filter pipeline (brightness/contrast/saturate/sepia/hue-rotate + tint overlay + grain + vignette) that make a raw phone photo look like these.`,
+  });
+  const guide = await structured(StyleGuideSchema, content, "high");
+  const { presets, ...rest } = guide;
+  const fixed = presets.map((p, i) => ({ ...p, id: p.id.startsWith("ref_") ? p.id : `ref_${i}_${p.id}` }));
+  setKV("style_guide", rest);
+  setKV("custom_presets", fixed);
+  return { ...rest, presets: fixed };
+}
+
+// ---------- Story / post styling ----------
 export function styleStory(file: string, mode: "story" | "post", wish?: string) {
-  return structured(StyleSchema, [
+  const presets = allPresets();
+  const schema = z.object({
+    preset: z.enum(presets.map((p) => p.id) as [string, ...string[]]),
+    layout: z.enum(["full", "polaroid", "framed"]),
+    overlay_text: z.string().describe("max ~5 words, aesthetic, or empty string"),
+    caption: z.string().describe("Instagram caption in her voice, following the style guide's caption voice"),
+    hashtags: z.array(z.string()),
+    music_idea: z.string(),
+    pose_or_reshoot_tip: z.string().describe("one tip to shoot the next photo more like the inspiration"),
+    why: z.string(),
+  });
+  return structured(schema, [
     image(file),
     {
       type: "text",
-      text: `Style this raw photo as an Instagram ${mode} matching her inspiration's aesthetic. Presets: ${STORY_PRESETS.map((p) => `${p.id} (${p.label})`).join(", ")}.${wish ? ` Her wish: ${wish}` : ""}`,
+      text: `Style this raw photo as an Instagram ${mode} matching the style guide. Presets (ref_* are learned from her inspiration, prefer them): ${presets.map((p) => `${p.id} (${p.label})`).join(", ")}.${wish ? ` Her wish: ${wish}` : ""}`,
     },
   ]);
 }
@@ -67,26 +122,52 @@ export function suggestOutfit(occasion: string, mood: string) {
       text: `Today ${today()}, she is in Regensburg (consider the season/weather). Occasion: ${occasion || "check her calendar"}. Mood: ${mood || "unknown"}.
 Upcoming events: ${JSON.stringify(events)}
 Wardrobe (use only these ids): ${JSON.stringify(items)}
-Suggest up to 3 outfits.`,
+Suggest up to 3 outfits, in the style guide's outfit aesthetic where possible.`,
     },
   ]);
 }
 
-// ---------- Feature 5: ideas ----------
+// ---------- Ideas with live trend research ----------
+async function researchTrends(): Promise<string> {
+  const runner = client.beta.messages.toolRunner({
+    model: MODEL,
+    max_tokens: 16000,
+    output_config: { effort: "low" },
+    tools: [{ type: "web_search_20260209", name: "web_search", max_uses: 4 }],
+    messages: [
+      {
+        role: "user",
+        content: `Today is ${today()}. Search the web for what's trending on Instagram Reels right now (this month): trending audio/songs, reel formats and hooks, especially for Indian creators, fashion/lifestyle, student-abroad/Germany and cat content. Also any upcoming festivals or events in India and Bavaria in the next 2 weeks. Reply with a compact bullet list of findings only.`,
+      },
+    ],
+    ...FALLBACK,
+  });
+  const final = await runner.runUntilDone();
+  return final.content.filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text").map((b) => b.text).join("\n");
+}
+
 export const IdeasSchema = z.object({
   story_today: z.array(z.object({ idea: z.string(), how: z.string(), text_overlay: z.string() })),
   posts_this_week: z.array(z.object({ day: z.string(), concept: z.string(), shot_list: z.string(), caption: z.string() })),
   reels: z.array(z.object({ hook: z.string(), concept: z.string(), audio_style: z.string(), why_it_reaches: z.string() })),
+  trend_notes: z.array(z.string()).describe("what's trending right now that these ideas use"),
 });
-export function ideas(mood?: string) {
+export async function ideas(mood?: string) {
   const events = db.prepare("SELECT title,start,category FROM events WHERE substr(start,1,10) BETWEEN ? AND date(?, '+7 day') ORDER BY start").all(today(), today());
+  let trends = "";
+  try {
+    trends = await researchTrends();
+  } catch (e) {
+    console.error("trend research failed", e);
+  }
   return structured(
     IdeasSchema,
     [
       {
         type: "text",
         text: `Date: ${today()}. Mood: ${mood || "not said"}. Her week: ${JSON.stringify(events)}.
-Give 3 story ideas for today, a post plan for the next 7 days (3-4 posts, not daily), and 3 reel ideas built on current reel formats (trending audio styles, hooks in first 2s, Germany-student-life + Indian-girl-abroad niche, Luna the cat, gym, outfits). Keep it realistic for a busy master's student.`,
+Current trends (from web research): ${trends || "unavailable"}
+Give 3 story ideas for today, a post plan for the next 7 days (3-4 posts), and 3 reel ideas using these trends, in her inspiration's style, adapted to her life (OTH student in Regensburg, Indian girl abroad, Luna the cat, McFit, outfits). Realistic for a busy master's student.`,
       },
     ],
     "medium",

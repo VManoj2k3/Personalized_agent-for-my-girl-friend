@@ -33,7 +33,7 @@ export default function Chat() {
       setMsgs((m) => {
         const copy = [...m];
         if (j.image) copy[copy.length - 1] = { ...local, image: j.image };
-        return [...copy, { role: "assistant", text: j.text || j.error, story: j.story }];
+        return [...copy, { role: "assistant", text: j.text || j.error, story: j.story, image: j.generated }];
       });
     } catch {
       setMsgs((m) => [...m, { role: "assistant", text: "Network hiccup 😵 try again?" }]);
@@ -45,7 +45,7 @@ export default function Chat() {
   const imgSrc = (i: string) => (i.startsWith("blob:") ? i : `/api/files/${i}`);
   // The photo a story suggestion applies to = the latest user image before it.
   const photoFor = (idx: number) => {
-    for (let i = idx; i >= 0; i--) if (msgs[i].role === "user" && msgs[i].image) return imgSrc(msgs[i].image!);
+    for (let i = idx; i >= 0; i--) if (msgs[i].image) return imgSrc(msgs[i].image!);
   };
 
   return (
@@ -56,7 +56,7 @@ export default function Chat() {
       </div>
       {msgs.map((m, i) => (
         <div key={i} className={`max-w-[85%] ${m.role === "user" ? "self-end" : "self-start"}`}>
-          {m.image && <img src={imgSrc(m.image)} alt="" className="mb-1 max-h-60 rounded-2xl" />}
+          {m.image && <a href={imgSrc(m.image)} target="_blank" rel="noreferrer"><img src={imgSrc(m.image)} alt="" className="mb-1 max-h-72 rounded-2xl" /></a>}
           {m.text && <div className={`whitespace-pre-wrap rounded-2xl px-3 py-2 text-sm ${m.role === "user" ? "bg-accent text-white" : "bg-card border border-line"}`}>{m.text}</div>}
           {m.story && photoFor(i) && (
             <div className="mt-2 w-64">

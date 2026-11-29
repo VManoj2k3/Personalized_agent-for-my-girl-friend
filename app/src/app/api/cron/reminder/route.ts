@@ -1,30 +1,72 @@
 import { NextResponse } from "next/server";
-import { db, today } from "@/lib/db";
+import { db, today, getKV } from "@/lib/db";
 import { notifyAll } from "@/lib/push";
 import { igConfigured, liveStories } from "@/lib/instagram";
+import { budgetStatus, SKIN_INTERVAL_DAYS } from "@/lib/budget";
 
-// Call this once in the evening (e.g. 19:00 Berlin) from any cron service:
-//   GET /api/cron/reminder?key=CRON_SECRET
+// Two daily jobs, call from any free cron service:
+//   08:30 Berlin  GET /api/cron/reminder?key=CRON_SECRET&job=morning   (deadlines, skincare, budget, date countdown)
+//   19:00 Berlin  GET /api/cron/reminder?key=CRON_SECRET&job=evening   (story not posted yet)
 export async function GET(req: Request) {
-  if (new URL(req.url).searchParams.get("key") !== process.env.CRON_SECRET || !process.env.CRON_SECRET)
-    return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  const u = new URL(req.url);
+  if (!process.env.CRON_SECRET || u.searchParams.get("key") !== process.env.CRON_SECRET) return NextResponse.json({ error: "unauthorized" }, { status: 401 });
+  return NextResponse.json(u.searchParams.get("job") === "morning" ? await morning() : await evening());
+}
 
-  let posted = !!db.prepare("SELECT 1 FROM story_log WHERE date=?").get(today());
+async function evening() {
+  const t = today();
+  let posted = !!db.prepare("SELECT 1 FROM story_log WHERE date=?").get(t);
   if (!posted && igConfigured()) {
     try {
-      posted = (await liveStories()).some((s) => !s.timestamp || s.timestamp.slice(0, 10) === today());
-      if (posted) db.prepare("INSERT OR REPLACE INTO story_log (date,source) VALUES (?, 'instagram')").run(today());
+      // IG timestamps are UTC; a story from the last 24h that is "today" in Berlin counts.
+      posted = (await liveStories()).some((s) => !s.timestamp || new Date(s.timestamp).toLocaleDateString("en-CA", { timeZone: "Europe/Berlin" }) === t);
+      if (posted) db.prepare("INSERT OR REPLACE INTO story_log (date,source) VALUES (?, 'instagram')").run(t);
     } catch (e) {
       console.error("IG check failed", e);
     }
   }
-  if (posted) return NextResponse.json({ posted: true, sent: 0 });
-
+  if (posted) return { job: "evening", posted: true, sent: 0 };
   const lines = [
     "No story today yet, bangaram 👀 Drop a raw pic, I'll make it pretty ✨",
     "Your followers miss you 🥺 One quick story? Luna approves 🐱",
     "Story o'clock! Dump a photo and I'll do the editing 💅",
   ];
-  const sent = await notifyAll("Story reminder 💌", lines[new Date().getDate() % lines.length], "/story");
-  return NextResponse.json({ posted: false, sent });
+  return { job: "evening", posted: false, sent: await notifyAll("Story reminder 💌", lines[new Date().getDate() % lines.length], "/story") };
+}
+
+async function morning() {
+  const t = today();
+  const notes: { title: string; body: string; url: string }[] = [];
+
+  const due = db.prepare("SELECT title, start, category FROM events WHERE category IN ('exam','deadline') AND substr(start,1,10) BETWEEN ? AND date(?, '+1 day') ORDER BY start").all(t, t) as { title: string; start: string; category: string }[];
+  for (const d of due) {
+    const when = d.start.slice(0, 10) === t ? "today" : "tomorrow";
+    notes.push({ title: d.category === "exam" ? "Exam 📚" : "Deadline ⏰", body: `${d.title} is ${when} at ${d.start.slice(11, 16)}. You've got this, smarty 💪`, url: "/calendar" });
+  }
+
+  const last = db.prepare("SELECT date FROM skincare WHERE treatment='dr_pen' ORDER BY date DESC LIMIT 1").get() as { date: string } | undefined;
+  if (last) {
+    const next = new Date(last.date);
+    next.setDate(next.getDate() + SKIN_INTERVAL_DAYS);
+    if (next.toISOString().slice(0, 10) === t) notes.push({ title: "Skin day ✨", body: "Your next Dr. Pen session is due today. Fresh cartridge, clean skin, SPF tomorrow!", url: "/wellness" });
+  }
+
+  const sentKey = (cat: string) => `budget_alert_${t.slice(0, 7)}_${cat}`;
+  for (const b of budgetStatus()) {
+    if (b.pct >= 80 && !db.prepare("SELECT 1 FROM kv WHERE key=?").get(sentKey(b.category))) {
+      notes.push({ title: "Budget check 💶", body: `${b.category.replace("_", " ")}: €${b.spent} of €${b.monthly} (${b.pct}%) this month.`, url: "/expenses" });
+      db.prepare("INSERT OR REPLACE INTO kv (key,value) VALUES (?, 'true')").run(sentKey(b.category));
+    }
+  }
+
+  const nd = getKV<{ when: string; plan?: string } | null>("next_date", null);
+  if (nd) {
+    const days = Math.round((new Date(nd.when.slice(0, 10)).getTime() - new Date(t).getTime()) / 86400000);
+    if (days === 0) notes.push({ title: "Date day 💕", body: `It's today! ${nd.plan ?? ""}`.trim(), url: "/" });
+    else if (days === 1) notes.push({ title: "Tomorrow 💕", body: "Your date is tomorrow - outfit check?", url: "/wardrobe" });
+  }
+
+  let sent = 0;
+  for (const n of notes) sent += await notifyAll(n.title, n.body, n.url);
+  return { job: "morning", notes: notes.length, sent };
 }

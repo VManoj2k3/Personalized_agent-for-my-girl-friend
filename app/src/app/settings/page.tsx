@@ -11,10 +11,14 @@ function b64ToUint8(b64: string) {
 export default function Settings() {
   const [ig, setIg] = useState<Ig>();
   const [push, setPush] = useState("");
-  useEffect(() => { fetch("/api/instagram").then((r) => r.json()).then(setIg); }, []);
+  const [nd, setNd] = useState({ when: "", plan: "" });
+  useEffect(() => {
+    fetch("/api/instagram").then((r) => r.json()).then(setIg);
+    fetch("/api/next-date").then((r) => r.json()).then((d) => d && setNd({ when: d.when, plan: d.plan ?? "" }));
+  }, []);
 
   async function enablePush() {
-    const key = process.env.NEXT_PUBLIC_VAPID_PUBLIC_KEY;
+    const { key } = await (await fetch("/api/push")).json();
     if (!key) return setPush("Push keys not configured on the server yet.");
     if (!("serviceWorker" in navigator) || !("PushManager" in window)) return setPush("On iPhone: first tap Share → Add to Home Screen, then open the app from the home screen.");
     const perm = await Notification.requestPermission();
@@ -43,13 +47,11 @@ export default function Settings() {
         )}
         {ig && !ig.connected && <p className="text-muted">Not connected{ig.error ? `: ${ig.error}` : ""}. Needs a Creator account + token (see README).</p>}
       </div>
-      <div className="card space-y-1 text-sm">
-        <b>iPhone steps → app (Shortcuts)</b>
-        <ol className="list-decimal pl-5 text-muted space-y-1">
-          <li>Shortcuts app → Automation → New → Time of Day 22:00, Daily, Run Immediately.</li>
-          <li>Action “Find Health Samples”: Type Steps, Start Date is Today. Then “Calculate Statistics” → Sum.</li>
-          <li>Action “Get Contents of URL”: <code>/api/steps</code> on this app, Method POST, Header <code>x-steps-token</code> = your STEPS_TOKEN, JSON body <code>steps</code> = the Sum.</li>
-        </ol>
+      <div className="card space-y-2 text-sm">
+        <b>Next date 💕</b>
+        <input className="input" type="datetime-local" value={nd.when} onChange={(e) => setNd({ ...nd, when: e.target.value })} />
+        <input className="input" placeholder="Plan (optional)" value={nd.plan} onChange={(e) => setNd({ ...nd, plan: e.target.value })} />
+        <button className="btn-ghost" onClick={() => fetch("/api/next-date", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(nd) })}>Save countdown</button>
       </div>
       <button className="btn-ghost" onClick={async () => { await fetch("/api/login", { method: "DELETE" }); location.href = "/login"; }}>Log out</button>
     </div>
