@@ -42,17 +42,32 @@ function Board({ items, size = "md" }: { items: Item[]; size?: "sm" | "md" }) {
 
 /** "Preview on me": her own full-body photo with these clothes laid on it. */
 function TryOn({ ids }: { ids: number[] }) {
-  const [s, setS] = useState<{ busy?: boolean; data?: TryOnData; file?: string; error?: string }>({});
+  const [s, setS] = useState<{ busy?: boolean; data?: TryOnData; file?: string; skipped?: string[]; note?: string; error?: string }>({});
+  async function run(mode: "auto" | "collage") {
+    setS({ busy: true });
+    const r = await post("/api/tryon", { item_ids: ids, mode });
+    const j = await r.json();
+    if (!r.ok) return setS({ error: j.error });
+    if (j.file) return setS({ file: j.file, skipped: j.skipped, note: j.used?.length ? `Made with ${j.used.join(", ")}${j.used.some((u: string) => u.includes("Leffa")) ? "" : " - the backup model, can have glitches; add a free Hugging Face token for the better one"}.` : "" });
+    setS({ data: j, note: j.fallback_reason ? `Realistic preview unavailable (${j.fallback_reason}) - showing the photo collage instead.` : "" });
+  }
   return (
     <div className="space-y-2">
-      <button className="btn-ghost" disabled={s.busy || !ids.length} onClick={async () => {
-        setS({ busy: true });
-        const r = await post("/api/tryon", { item_ids: ids });
-        const j = await r.json();
-        setS(!r.ok ? { error: j.error } : j.file ? { file: j.file } : { data: j });
-      }}>{s.busy ? "Getting your preview…" : "👀 Preview on me"}</button>
+      <button className="btn-ghost" disabled={s.busy || !ids.length} onClick={() => run("auto")}>
+        {s.busy ? "Dressing you up… (up to 1-2 min)" : "👀 Preview on me"}
+      </button>
+      {s.note && <p className="text-xs text-muted">{s.note}</p>}
       {s.data && <TryOnComposer data={s.data} onClose={() => setS({})} />}
-      {s.file && <img src={`/api/files/${s.file}`} alt="try-on preview" className="w-full rounded-xl" />}
+      {s.file && (
+        <div className="space-y-1">
+          <img src={`/api/files/${s.file}`} alt="try-on preview" className="w-full rounded-xl" />
+          {s.skipped && s.skipped.length > 0 && <p className="text-xs text-muted">Not shown (the try-on model only does clothes, not {s.skipped.join(", ")}).</p>}
+          <div className="flex gap-3 text-xs">
+            <a className="text-accent" href={`/api/files/${s.file}`} download>Save</a>
+            <button className="text-muted underline" onClick={() => run("collage")}>Adjustable collage instead</button>
+          </div>
+        </div>
+      )}
       {s.error && <p className="text-xs text-accent">{s.error}</p>}
     </div>
   );
@@ -195,6 +210,12 @@ function Closet({ items, reload }: { items: Item[]; reload: () => void }) {
   const [me, setMe] = useState<{ id: number; file: string }[]>([]);
   const loadMe = () => fetch("/api/me-photos").then((r) => r.json()).then(setMe);
   useEffect(() => { loadMe(); }, []);
+  const [ig, setIg] = useState<{ open: boolean; photos: { id: string; url: string }[]; msg: string }>({ open: false, photos: [], msg: "" });
+  async function openIg() {
+    setIg({ open: true, photos: [], msg: "Loading your Instagram photos…" });
+    const j = await (await fetch("/api/me-photos/instagram")).json();
+    setIg({ open: true, photos: j.photos ?? [], msg: !j.connected ? "Connect Instagram first (see Settings)." : j.error ? j.error : j.photos?.length ? "Tap a clear, front-facing, full-body photo:" : "No photos found." });
+  }
 
   async function upload(files: FileList) {
     const list = Array.from(files);
@@ -289,6 +310,19 @@ function Closet({ items, reload }: { items: Item[]; reload: () => void }) {
             <input type="file" accept="image/*" className="hidden" onChange={async (e) => { if (!e.target.files?.[0]) return; const fd = new FormData(); fd.append("image", e.target.files[0]); await fetch("/api/me-photos", { method: "POST", body: fd }); loadMe(); }} />
           </label>
         </div>
+        <button className="text-xs text-accent" onClick={openIg}>📷 Pick from my Instagram</button>
+        {ig.open && (
+          <div className="space-y-1">
+            <p className="text-xs text-muted">{ig.msg}</p>
+            <div className="grid grid-cols-4 gap-1">
+              {ig.photos.map((p) => (
+                <button key={p.id} onClick={async () => { setIg((s) => ({ ...s, msg: "Saving…" })); await post("/api/me-photos/instagram", { id: p.id }); setIg({ open: false, photos: [], msg: "" }); loadMe(); }}>
+                  <img src={p.url} alt="" className="aspect-[3/4] w-full rounded object-cover" />
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
       </div>
 
       {open && <ItemSheet item={open} close={() => setOpen(null)} reload={reload} />}
