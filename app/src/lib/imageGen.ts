@@ -58,3 +58,11 @@ export function removeBackground(file: string) {
     [file],
   );
 }
+
+/** Cut ONE named piece out of a photo that shows several (e.g. "blue wide-leg jeans" from an outfit photo). */
+export function extractItem(file: string, itemName: string) {
+  return generateImage(
+    `Product photo: from this photo, extract ONLY the ${itemName} and place it centred on a plain pure white background, flat-lay or ghost-mannequin style, no person, no other clothing, true colours and texture, sharp.`,
+    [file],
+  );
+}

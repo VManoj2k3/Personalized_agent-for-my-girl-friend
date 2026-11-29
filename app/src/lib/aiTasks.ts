@@ -104,16 +104,22 @@ ${REAL_THOUGHTS}`,
 }
 
 // ---------- Wardrobe ----------
-export const ClothSchema = z.object({
-  is_clothing: z.boolean().describe("false if the photo does not show a clothing item, shoes, bag or accessory"),
+const ClothItem = z.object({
   name: z.string().describe("short name e.g. 'beige linen shirt'"),
   type: z.enum(["top", "bottom", "dress", "saree", "kurta", "outerwear", "shoes", "bag", "accessory", "gymwear", "nightwear"]),
   colors: z.string(),
   style: z.enum(["casual", "ethnic", "party", "formal", "gym", "lounge"]),
   season: z.enum(["summer", "winter", "all"]),
+  box: z
+    .object({ x: z.number(), y: z.number(), w: z.number(), h: z.number() })
+    .describe("where this piece is in the photo, as fractions 0-1 of width/height (x,y = top-left). Whole photo = 0,0,1,1"),
+});
+export const ClothSchema = z.object({
+  is_clothing: z.boolean().describe("false if the photo shows no clothing item, shoes, bag or accessory"),
+  items: z.array(ClothItem).describe("every distinct wearable piece clearly visible: one entry for a single item; several for an outfit laid out or worn (e.g. top, jeans, shoes, bag). Skip tiny/unclear pieces."),
 });
 export function tagCloth(file: string) {
-  return structured(ClothSchema, [image(file), { type: "text", text: "Tag this clothing item from her wardrobe." }]);
+  return structured(ClothSchema, [image(file), { type: "text", text: "Tag the clothing in this photo from her wardrobe. If it is one item, return one entry. If it shows a whole outfit (laid out or worn), return each piece separately." }]);
 }
 
 /** Wardrobe items with wear stats from the outfit calendar. */
@@ -405,4 +411,30 @@ export async function gearAdvice() {
   const found = await runner.runUntilDone();
   const notes = found.content.filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text").map((b) => b.text).join("\n");
   return structured(GearSchema, [{ type: "text", text: `Build two budget home photo setups (light + tripod) for Varsha's Instagram photos and reels at home, from these current options:\n${notes}\nPrefer soft, flattering light (key light slightly above eye level, angled ~45°). Prices are approximate; say where to buy.` }]);
+}
+
+// ---------- "Preview on me" with Claude only: her real photo + her real clothes ----------
+// Claude can't generate photos, but it can locate her body regions in her full-body photo.
+// The phone then places each garment's cut-out onto those regions (a photo collage of HER).
+const Region = z.object({ x: z.number(), y: z.number(), w: z.number(), h: z.number() }).describe("fractions 0-1 of photo width/height; x,y = top-left");
+export const BodySchema = z.object({
+  usable: z.boolean().describe("false if this is not a clear, front-facing, full-body photo of one person"),
+  issue: z.string().describe("if not usable: what to fix (e.g. 'feet are cut off'); else empty"),
+  torso: Region.describe("from shoulder line to waist, shoulder width - where a top/shirt goes"),
+  outer: Region.describe("where a jacket/coat goes: shoulders to upper thigh, slightly wider than shoulders incl. arms"),
+  legs: Region.describe("from waist to ankles, hip width - where pants/skirt go"),
+  dress: Region.describe("from shoulders to knees/ankles - where a dress, saree or long kurta goes"),
+  feet: Region.describe("both feet - where shoes go"),
+  hand: Region.describe("near one hand/hip - where a bag goes"),
+});
+export async function bodyRegions(file: string) {
+  const key = `body:${file}`;
+  const cached = getKV<z.infer<typeof BodySchema> | null>(key, null);
+  if (cached) return cached;
+  const r = await structured(BodySchema, [
+    image(file),
+    { type: "text", text: "Locate this person's body regions precisely for placing clothing cut-outs over the photo (virtual try-on collage). Use the person's actual proportions." },
+  ]);
+  setKV(key, r);
+  return r;
 }

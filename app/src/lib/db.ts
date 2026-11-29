@@ -111,7 +111,7 @@ function open() {
   `);
   // Additive migrations for the wardrobe (safe to re-run).
   const cols = new Set((db.prepare("PRAGMA table_info(wardrobe)").all() as { name: string }[]).map((c) => c.name));
-  for (const [c, def] of [["cutout", "TEXT"], ["favorite", "INTEGER DEFAULT 0"], ["price", "REAL"], ["brand", "TEXT"], ["notes", "TEXT"]] as const) {
+  for (const [c, def] of [["cutout", "TEXT"], ["favorite", "INTEGER DEFAULT 0"], ["price", "REAL"], ["brand", "TEXT"], ["notes", "TEXT"], ["box", "TEXT"]] as const) {
     if (!cols.has(c)) db.exec(`ALTER TABLE wardrobe ADD COLUMN ${c} ${def}`);
   }
   return db;
