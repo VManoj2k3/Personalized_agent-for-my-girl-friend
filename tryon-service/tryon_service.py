@@ -44,7 +44,7 @@ def _decode(b64: str):
 
 @app.cls(
     gpu="L4",
-    scaledown_window=300,  # stay warm 5 min after a preview, so the next one is fast
+    scaledown_window=int(os.environ.get("TRYON_WARM_SECONDS", "120")),  # stay warm briefly so the next preview is fast
     timeout=600,
     secrets=[modal.Secret.from_name("varsha-tryon")],
 )
