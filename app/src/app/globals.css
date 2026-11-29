@@ -1,45 +1,93 @@
 @import "tailwindcss";
 
+/* Soft "Pinterest beige + rose" palette. */
 :root {
-  --bg: #fbf6f1;
-  --card: #ffffff;
-  --ink: #3b2f2a;
-  --muted: #8c7b72;
-  --accent: #d9788c;
-  --accent-soft: #f6dfe3;
-  --line: #eee3da;
+  --bg: #faf5f0;
+  --bg-2: #f6e9e4;
+  --card: rgba(255, 255, 255, 0.82);
+  --card-solid: #ffffff;
+  --ink: #2f2421;
+  --muted: #8a7770;
+  --accent: #c96f84;
+  --accent-2: #e8a598;
+  --accent-soft: #f7e1e3;
+  --line: #ecdfd6;
+  --shadow: 0 1px 2px rgba(80, 40, 30, 0.04), 0 8px 24px rgba(80, 40, 30, 0.06);
 }
 @media (prefers-color-scheme: dark) {
   :root {
-    --bg: #1d1816;
-    --card: #2a2320;
-    --ink: #f3e9e2;
-    --muted: #b3a197;
-    --accent: #ec94a6;
-    --accent-soft: #4a2f35;
-    --line: #3a302c;
+    --bg: #1b1614;
+    --bg-2: #241b19;
+    --card: rgba(42, 34, 31, 0.85);
+    --card-solid: #2a221f;
+    --ink: #f5ebe5;
+    --muted: #b6a39a;
+    --accent: #e98ea2;
+    --accent-2: #f0b1a3;
+    --accent-soft: #46292f;
+    --line: #3a2f2b;
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.3), 0 8px 24px rgba(0, 0, 0, 0.25);
   }
 }
 @theme inline {
   --color-bg: var(--bg);
-  --color-card: var(--card);
+  --color-card: var(--card-solid);
   --color-ink: var(--ink);
   --color-muted: var(--muted);
   --color-accent: var(--accent);
   --color-accent-soft: var(--accent-soft);
   --color-line: var(--line);
-  --font-serif: Georgia, "Times New Roman", serif;
+  --font-serif: var(--font-display), Georgia, serif;
+  --font-sans: var(--font-body), -apple-system, "Segoe UI", sans-serif;
 }
+
+html { background: var(--bg); }
 body {
-  background: var(--bg);
+  min-height: 100dvh;
   color: var(--ink);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  font-family: var(--font-sans);
+  background:
+    radial-gradient(1200px 500px at 100% -10%, var(--bg-2), transparent 60%),
+    radial-gradient(900px 400px at -20% 10%, color-mix(in srgb, var(--accent-soft) 70%, transparent), transparent 60%),
+    var(--bg);
+  background-attachment: fixed;
   -webkit-tap-highlight-color: transparent;
+  letter-spacing: -0.005em;
 }
-.card { @apply bg-card rounded-2xl border border-line p-4 shadow-sm; }
-.btn { @apply whitespace-nowrap inline-flex items-center justify-center gap-2 rounded-full bg-accent text-white px-4 py-2 text-sm font-medium active:scale-95 transition disabled:opacity-50; }
-.btn-ghost { @apply inline-flex items-center justify-center gap-2 rounded-full border border-line px-4 py-2 text-sm active:scale-95 transition disabled:opacity-50; }
-.input { @apply w-full rounded-xl border border-line bg-card px-3 py-2 text-sm outline-none focus:border-accent; }
-.chip { @apply rounded-full border border-line px-3 py-1 text-xs whitespace-nowrap; }
-.chip-on { @apply bg-accent-soft border-accent; }
-h1.title { @apply font-serif text-2xl; }
+
+.card {
+  @apply rounded-3xl border p-4;
+  background: var(--card);
+  border-color: var(--line);
+  box-shadow: var(--shadow);
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+}
+.btn {
+  @apply inline-flex items-center justify-center gap-2 whitespace-nowrap rounded-full px-5 py-2.5 text-sm font-semibold text-white transition active:scale-95 disabled:opacity-50;
+  background: linear-gradient(135deg, var(--accent), var(--accent-2));
+  box-shadow: 0 6px 16px color-mix(in srgb, var(--accent) 30%, transparent);
+}
+.btn-ghost {
+  @apply inline-flex items-center justify-center gap-2 rounded-full border px-4 py-2 text-sm font-medium transition active:scale-95 disabled:opacity-50;
+  border-color: var(--line);
+  background: var(--card);
+}
+.input {
+  @apply w-full rounded-2xl border px-3.5 py-2.5 text-sm outline-none transition;
+  border-color: var(--line);
+  background: var(--card-solid);
+}
+.input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+.chip {
+  @apply whitespace-nowrap rounded-full border px-3.5 py-1.5 text-xs font-medium transition;
+  border-color: var(--line);
+  background: var(--card);
+}
+.chip-on { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+h1.title { @apply font-serif text-[1.85rem] leading-tight tracking-tight; }
+h2 { @apply font-serif; }
+
+/* Hide scrollbars on horizontal strips (chips, photo rows) but keep scrolling. */
+.overflow-x-auto { scrollbar-width: none; }
+.overflow-x-auto::-webkit-scrollbar { display: none; }
