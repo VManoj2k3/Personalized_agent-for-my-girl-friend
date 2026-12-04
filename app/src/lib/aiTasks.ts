@@ -473,7 +473,7 @@ export function rateOutfit(file: string, occasion?: string) {
     image(file),
     {
       type: "text",
-      text: `Rate this outfit for ${occasion || "her day"} (Regensburg, current season). Comment ONLY on clothes, colours, fit of the clothes, accessories, shoes, styling and photo - never on her body, weight or face. Be honest: if something doesn't work, say it kindly.
+      text: `Rate this outfit for ${occasion || "her day"} (Regensburg, current season). Comment ONLY on clothes, colours, fit of the clothes, accessories, shoes, styling and photo - never on her body, weight, shape or face, and never suggest clothes to look slimmer, taller or to hide or flatter body parts (no words like slimming, figure, waist-defining for her body, hide, tummy, thighs). Be honest: if something doesn't work, say it kindly.
 Her wardrobe (use only these ids for swaps): ${JSON.stringify(wardrobeWithStats().map(({ id, name, type }) => ({ id, name, type })))}`,
     },
   ]);

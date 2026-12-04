@@ -1,9 +1,10 @@
 // Checks that everything Varsha tells the chat is actually saved (uses the real AI, costs a few cents).
 // Usage: start the app with ANTHROPIC_API_KEY set, then:
-//   node scripts/check-chat.mjs http://localhost:3000 <APP_PASSWORD>
+//   node scripts/check-chat.mjs http://localhost:3000 <APP_PASSWORD> [path/to/a/real/photo.jpg]
 // It clears the chat history first and adds test data (expense, event, budget, workout, skincare,
 // next date, memory) - run it on a test copy, or delete the test entries afterwards.
-const [U = "http://localhost:3000", PASSWORD = "test"] = process.argv.slice(2);
+import fs from "fs";
+const [U = "http://localhost:3000", PASSWORD = "test", PHOTO] = process.argv.slice(2);
 let cookie = "";
 async function call(method, path, body, isForm) {
   const headers = { cookie };
@@ -50,12 +51,15 @@ await check("Delete event", "cancel the dentist appointment tomorrow", async () 
 await check("Budget", "set my shopping budget to 50 euro a month", async () => (await call("GET", "/api/budgets")).json.some((b) => b.category === "shopping" && b.monthly === 50));
 await check("Workout", "did 40 minutes of leg day at mcfit today", async () => (await call("GET", "/api/wellness")).json.gym.some((g) => g.minutes === 40));
 await check("Skincare", "did dr pen tonight with 0.5mm and hyaluronic serum", async () => (await call("GET", "/api/wellness")).json.skincare.some((s) => s.treatment === "dr_pen" && s.needle_mm === 0.5));
-await check("Next date", "our next date is on Saturday at 7pm, christmas market", async () => !!(await call("GET", "/api/next-date")).json?.when);
+// A date that doesn't clash with the shift added above (otherwise the AI rightly asks first).
+await check("Next date", "our next date is next Wednesday at 7pm, christmas market - set the countdown please", async () => !!(await call("GET", "/api/next-date")).json?.when);
 
 // Memory needs a photo in the same message.
 total++;
 try {
-  const png = new Blob([Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==", "base64")], { type: "image/png" });
+  // A real photo: with a blank image the AI rightly says the upload looks broken and asks again.
+  if (!PHOTO) throw new Error("pass a real photo path as the 3rd argument");
+  const png = new Blob([fs.readFileSync(PHOTO)], { type: "image/jpeg" });
   await say("save this to our memory jar: our first snow together", png);
   const m = (await call("GET", "/api/memories")).json;
   if (!m.some((x) => /snow/i.test(x.caption || ""))) throw new Error("not saved");
